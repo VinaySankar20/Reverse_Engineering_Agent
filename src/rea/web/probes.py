@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-TextSource = Literal["html", "scripts", "css", "headers"]
+TextSource = Literal["html", "scripts", "css"]
 
 
 @dataclass(frozen=True)

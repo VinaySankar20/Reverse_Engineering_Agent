@@ -468,8 +468,6 @@ class _CrawlSession:
         self._run_text_probes("html", dom.get("html", ""), final_url)
         for text in inline_texts:
             self._run_text_probes("scripts", text, final_url)
-        for name, value in headers.items():
-            self._run_text_probes("headers", f"{name}: {value}", final_url)
         outcome.links = dom.get("links", [])
 
     def _record_dom(self, dom: dict[str, Any], page_url: str) -> None:
