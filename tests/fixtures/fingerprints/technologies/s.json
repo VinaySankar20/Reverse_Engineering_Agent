@@ -1,0 +1,14 @@
+{
+  "Shopify": {
+    "cats": [
+      6
+    ],
+    "cookies": {
+      "_shopify_y": ""
+    },
+    "headers": {
+      "x-shopid": ""
+    },
+    "website": "https://shopify.com"
+  }
+}

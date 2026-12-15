@@ -1,0 +1,20 @@
+{
+  "Cart Functionality": {
+    "cats": [
+      6
+    ],
+    "dom": [
+      "a[href*='/cart']"
+    ],
+    "website": "https://example.invalid/cart"
+  },
+  "Cloudflare": {
+    "cats": [
+      31
+    ],
+    "headers": {
+      "cf-ray": ""
+    },
+    "website": "https://cloudflare.com"
+  }
+}

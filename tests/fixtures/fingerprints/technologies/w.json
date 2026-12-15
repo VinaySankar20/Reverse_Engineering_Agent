@@ -1,0 +1,18 @@
+{
+  "WordPress": {
+    "cats": [
+      1
+    ],
+    "html": [
+      "<link[^>]+/wp-content/"
+    ],
+    "implies": [
+      "PHP",
+      "MySQL\\;confidence:50"
+    ],
+    "meta": {
+      "generator": "^WordPress ?([\\d.]+)?\\;version:\\1"
+    },
+    "website": "https://wordpress.org"
+  }
+}

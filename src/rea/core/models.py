@@ -75,6 +75,7 @@ class FindingKind(StrEnum):
     ENDPOINT = "endpoint"
     FEATURE = "feature"
     ARCHITECTURE = "architecture"
+    EXPOSURE = "exposure"  # something publicly exposed, e.g. a linked source map
 
 
 class RelationshipType(StrEnum):

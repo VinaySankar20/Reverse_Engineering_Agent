@@ -1,0 +1,14 @@
+{
+  "Vue.js": {
+    "cats": [
+      12
+    ],
+    "js": {
+      "Vue.version": "^(.+)$\\;version:\\1"
+    },
+    "scriptSrc": [
+      "vue[.-]([\\d.]+)\\;version:\\1"
+    ],
+    "website": "https://vuejs.org"
+  }
+}

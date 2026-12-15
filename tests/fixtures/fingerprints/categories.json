@@ -1,0 +1,54 @@
+{
+  "1": {
+    "name": "CMS",
+    "priority": 1
+  },
+  "12": {
+    "name": "JavaScript frameworks",
+    "priority": 8
+  },
+  "18": {
+    "name": "Web frameworks",
+    "priority": 7
+  },
+  "22": {
+    "name": "Web servers",
+    "priority": 8
+  },
+  "27": {
+    "name": "Programming languages",
+    "priority": 5
+  },
+  "34": {
+    "name": "Databases",
+    "priority": 5
+  },
+  "10": {
+    "name": "Analytics",
+    "priority": 9
+  },
+  "59": {
+    "name": "JavaScript libraries",
+    "priority": 9
+  },
+  "64": {
+    "name": "Reverse proxies",
+    "priority": 7
+  },
+  "66": {
+    "name": "UI frameworks",
+    "priority": 7
+  },
+  "6": {
+    "name": "Ecommerce",
+    "priority": 1
+  },
+  "31": {
+    "name": "CDN",
+    "priority": 9
+  },
+  "19": {
+    "name": "Miscellaneous",
+    "priority": 9
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "Bootstrap": {
+    "cats": [
+      66
+    ],
+    "css": [
+      "Bootstrap v([\\d.]+)\\;version:\\1"
+    ],
+    "scriptSrc": [
+      "bootstrap(?:\\.bundle)?(?:\\.min)?\\.js"
+    ],
+    "website": "https://getbootstrap.com"
+  },
+  "BrokenPatternTech": {
+    "cats": [
+      59
+    ],
+    "dns": {
+      "TXT": [
+        "broken"
+      ]
+    },
+    "html": [
+      "(?<=a+)broken"
+    ],
+    "website": "https://example.invalid"
+  }
+}

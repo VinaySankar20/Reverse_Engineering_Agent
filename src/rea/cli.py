@@ -40,15 +40,33 @@ def version() -> None:
 
 
 @app.command()
-def setup() -> None:
+def setup(
+    browser: Annotated[bool, typer.Option(help="Install Chromium")] = True,
+    fingerprints: Annotated[bool, typer.Option(help="Download technology fingerprints")] = True,
+    ref: Annotated[str, typer.Option(help="Fingerprint repository branch or commit")] = "main",
+) -> None:
     """Install the Chromium browser and download technology fingerprints."""
-    typer.echo("Installing Chromium for Playwright (about 150 MB, first time only)...")
-    code = subprocess.call([sys.executable, "-m", "playwright", "install", "chromium"])
-    if code != 0:
-        typer.echo("Chromium install failed; see the messages above.", err=True)
-        raise typer.Exit(code=1)
-    typer.echo("Chromium ready.")
-    typer.echo("Fingerprint download: not built yet, arrives in milestone 3.")
+    if browser:
+        typer.echo("Installing Chromium for Playwright (about 150 MB, first time only)...")
+        code = subprocess.call([sys.executable, "-m", "playwright", "install", "chromium"])
+        if code != 0:
+            typer.echo("Chromium install failed; see the messages above.", err=True)
+            raise typer.Exit(code=1)
+        typer.echo("Chromium ready.")
+    if fingerprints:
+        from rea.fingerprints import install
+
+        typer.echo("Downloading fingerprints from github.com/enthec/webappanalyzer ...")
+        try:
+            manifest = install(ref=ref, log=typer.echo)
+        except Exception as exc:  # network or format problem: report plainly
+            typer.echo(f"Fingerprint download failed: {exc}", err=True)
+            raise typer.Exit(code=1) from None
+        typer.echo(
+            f"Fingerprints ready: {manifest['technologies']} technologies, commit "
+            f"{manifest['commit'][:12]}. Licence: {manifest['licence']} (kept outside your "
+            "repository, in the rea data folder)."
+        )
 
 
 @app.command()
@@ -60,14 +78,23 @@ def scan(
     out: Annotated[Path | None, typer.Option(help="Folder for the report files")] = None,
 ) -> None:
     """Passively scan a website and write a report."""
-    from rea.core.models import Target, TargetKind
+    from rea.core.models import FindingKind, Target, TargetKind
     from rea.core.pipeline import run_pipeline
-    from rea.web.collector import WebCollector
+    from rea.fingerprints import FingerprintsMissingError, load_installed
+    from rea.web.pipeline import website_analysers
 
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         typer.echo("Give a full http(s) URL, for example https://example.com", err=True)
         raise typer.Exit(code=2)
+    try:
+        db = load_installed()
+    except FingerprintsMissingError:
+        db = None
+        typer.echo(
+            "Note: fingerprints not installed (run: rea setup). Technologies will not be detected.",
+            err=True,
+        )
     settings = {
         "max_pages": max_pages,
         "timeout": timeout,
@@ -77,9 +104,10 @@ def scan(
     typer.echo(f"Scanning {mask_url(url)} (up to {max_pages} pages, {delay:g}s apart)...")
     with Store(config.db_path()) as store:
         result = run_pipeline(
-            store, Target(kind=TargetKind.WEBSITE, locator=url), [WebCollector()], settings
+            store, Target(kind=TargetKind.WEBSITE, locator=url), website_analysers(db), settings
         )
         evidence = store.get_evidence(result.id)
+        findings = store.get_findings(result.id)
         limitations = store.get_limitations(result.id)
     counts = Counter(e.kind.value for e in evidence)
     typer.echo(f"\nScan {result.id}: {result.status.value}")
@@ -90,11 +118,23 @@ def scan(
     for p in pages:
         typer.echo(f"  {p}")
     typer.echo("Evidence: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    for kind in FindingKind:
+        group = [f for f in findings if f.kind == kind]
+        if not group:
+            continue
+        typer.echo(f"\n{kind.value.title()} ({len(group)}):")
+        for f in sorted(group, key=lambda f: (-f.confidence.score, f.title)):
+            version = f.attributes.get("version")
+            label = f"{f.title} {version}" if version else f.title
+            typer.echo(
+                f"  [{f.confidence.label.value:<9} {f.confidence.score:>3}] {label}"
+                f"  ({len(f.evidence_ids)} evidence)"
+            )
     if limitations:
-        typer.echo("Limitations:")
+        typer.echo("\nLimitations:")
         for lim in limitations:
             typer.echo(f"  - {lim.topic}: {lim.detail}")
-    typer.echo("(Reports arrive in milestone 4.)")
+    typer.echo("\n(HTML and JSON reports arrive in milestone 4.)")
     exit_codes = {"completed": 0, "partial": 0, "blocked": 3, "failed": 1}
     raise typer.Exit(code=exit_codes.get(result.status.value, 1))
 

@@ -1,0 +1,14 @@
+{
+  "Google Analytics": {
+    "cats": [
+      10
+    ],
+    "js": {
+      "GoogleAnalyticsObject": ""
+    },
+    "scripts": [
+      "gtag\\([^)]+'(G-)\\;version:\\1?GA4:"
+    ],
+    "website": "https://marketingplatform.google.com"
+  }
+}

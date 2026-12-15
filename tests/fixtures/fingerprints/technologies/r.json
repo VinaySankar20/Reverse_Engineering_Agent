@@ -1,0 +1,17 @@
+{
+  "React": {
+    "cats": [
+      12
+    ],
+    "js": {
+      "React.version": "^(.+)$\\;version:\\1"
+    },
+    "scriptSrc": [
+      "react(?:\\.production)?(?:\\.min)?\\.js"
+    ],
+    "scripts": [
+      "@license React v([\\d.]+)\\;version:\\1"
+    ],
+    "website": "https://react.dev"
+  }
+}

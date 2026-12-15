@@ -1,0 +1,18 @@
+{
+  "Nginx": {
+    "cats": [
+      22,
+      64
+    ],
+    "headers": {
+      "Server": "nginx(?:/([\\d.]+))?\\;version:\\1"
+    },
+    "website": "https://nginx.org"
+  },
+  "Node.js": {
+    "cats": [
+      27
+    ],
+    "website": "https://nodejs.org"
+  }
+}

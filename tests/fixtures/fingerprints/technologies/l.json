@@ -1,0 +1,14 @@
+{
+  "Laravel": {
+    "cats": [
+      18
+    ],
+    "cookies": {
+      "laravel_session": ""
+    },
+    "implies": [
+      "PHP"
+    ],
+    "website": "https://laravel.com"
+  }
+}

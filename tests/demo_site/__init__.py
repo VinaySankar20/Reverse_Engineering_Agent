@@ -342,6 +342,7 @@ def _make_handler(site_ref: list[DemoSite]):
                 js = (
                     "window.dataLayer=window.dataLayer||[];"
                     "function gtag(){dataLayer.push(arguments);}"
+                    "gtag('js', new Date());gtag('config', 'G-FAKE12345');"
                     f"fetch('http://localhost:{port}/thirdparty/collect?tid=FAKE-1"
                     f"&uid={FAKE_EMAIL}', {{mode: 'no-cors'}});"
                 )

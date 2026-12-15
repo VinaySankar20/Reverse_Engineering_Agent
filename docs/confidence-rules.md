@@ -29,3 +29,52 @@ example a request that was made, or a header that names a product.
 ### `inferred.backend`
 Default 40, cap 59. A claim about the hidden backend with no direct trace in
 collected data. Always a guess.
+
+### `fp.match`
+Default 92, cap 95. One or more fingerprint patterns matched collected
+evidence (a header, cookie, meta tag, script URL, JS global, DOM element or a
+text match in HTML, scripts or CSS).
+
+* Fingerprint confidence 100% (the patterns' own confidences added up, at
+  most 100): score **92**.
+* 100% and two different kinds of evidence agree (for example a JS global and
+  a script URL): score **95**.
+* Below 100%: score = 0.9 × fingerprint confidence (so a single 50% pattern
+  gives 45, a guess).
+
+### `fp.implied`
+Default 65, cap 75. Not seen directly, but implied by a detected technology in
+the fingerprint data (for example a jQuery plugin implies jQuery). Score =
+the parent's score (at most 75) × the implication's confidence. Cites the
+parent's evidence.
+
+### `fp.cookie_name_only`
+Default 65, cap 75. Only a cookie name matched, but the fingerprint also
+expects a particular cookie value. rea never stores cookie values, so the
+value cannot be checked.
+
+### `feature.structure`
+Default 90, cap 95. A visible feature read directly from page structure: a
+form with a password field (login), a search field, a contact form (email
+field and message box), a file upload field, a single-email form (newsletter).
+
+### `feature.heuristic`
+Default 70, cap 85. A visible feature suggested by menu or link wording (for
+example a "Careers" link). The section exists, but its content was not
+examined.
+
+## Which rule each analyser uses
+
+| Finding | Rule |
+|---|---|
+| Technology seen by fingerprint | `fp.match` or `fp.cookie_name_only` |
+| Technology implied, client-side | `fp.implied` |
+| Technology implied, server-side category (databases, languages, web servers, frameworks, hosting ...) | `inferred.backend` (always a guess) |
+| Service (requests grouped by domain) | `observed.direct` |
+| API endpoint (requests grouped by method and URL pattern) | `observed.direct` |
+| Linked source map | `observed.direct` |
+| Visible feature from forms or structure | `feature.structure` |
+| Visible feature from menu wording | `feature.heuristic` |
+
+A server-side technology seen *directly* (for example `Server: nginx/1.25.3`)
+uses `fp.match` and can be confirmed. Only implied ones are capped as guesses.

@@ -32,24 +32,26 @@ def _scalar_type(value: Any) -> str:
     return "unknown"
 
 
-def _merge(a: Any, b: Any) -> Any:
+def merge_shapes(a: Any, b: Any) -> Any:
     """Merge two shapes seen in the same list."""
     if a == b:
+        return a
+    if a == "null":  # a value that is sometimes null keeps its real type
+        return b
+    if b == "null":
         return a
     if isinstance(a, dict) and isinstance(b, dict):
         out = dict(a)
         for k, v in b.items():
-            out[k] = _merge(out[k], v) if k in out else v
+            out[k] = merge_shapes(out[k], v) if k in out else v
         return out
     if isinstance(a, list) and isinstance(b, list):
         if not a:
             return b
         if not b:
             return a
-        return [_merge(a[0], b[0])]
+        return [merge_shapes(a[0], b[0])]
     if isinstance(a, str) and isinstance(b, str):
-        if "null" in (a, b):
-            return a if b == "null" else b  # nullable; keep the real type
         if {a, b} == {"integer", "number"}:
             return "number"
         return "unknown"
@@ -72,7 +74,7 @@ def json_shape(value: Any, depth: int = 0) -> Any:
             return []
         merged = json_shape(value[0], depth + 1)
         for item in value[1:LIST_SAMPLE]:
-            merged = _merge(merged, json_shape(item, depth + 1))
+            merged = merge_shapes(merged, json_shape(item, depth + 1))
         return [merged]
     return _scalar_type(value)
 

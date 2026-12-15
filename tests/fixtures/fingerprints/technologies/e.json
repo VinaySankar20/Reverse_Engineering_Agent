@@ -1,0 +1,26 @@
+{
+  "Elementor": {
+    "cats": [
+      1
+    ],
+    "js": {
+      "elementorFrontend": ""
+    },
+    "requires": [
+      "WordPress"
+    ],
+    "website": "https://elementor.com"
+  },
+  "Express": {
+    "cats": [
+      18
+    ],
+    "headers": {
+      "X-Powered-By": "^Express$"
+    },
+    "implies": [
+      "Node.js"
+    ],
+    "website": "https://expressjs.com"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "PHP": {
+    "cats": [
+      27
+    ],
+    "cookies": {
+      "PHPSESSID": ""
+    },
+    "headers": {
+      "X-Powered-By": "^php/?([\\d.]+)?\\;version:\\1"
+    },
+    "website": "https://php.net"
+  },
+  "Preact": {
+    "cats": [
+      59
+    ],
+    "dom": {
+      "#app, body": {
+        "properties": {
+          "__k": ""
+        }
+      }
+    },
+    "website": "https://preactjs.com"
+  }
+}

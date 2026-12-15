@@ -1,0 +1,11 @@
+{
+  "Open Graph": {
+    "cats": [
+      19
+    ],
+    "dom": [
+      "meta[property*='og:']"
+    ],
+    "website": "https://ogp.me"
+  }
+}

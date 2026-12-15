@@ -53,16 +53,26 @@ DEFAULTS: dict[str, Any] = {
     "idle_wait": 3.0,  # extra seconds to let background requests finish
 }
 
+MAX_PROBE_TEXT = 500_000
+
+# For each [selector, [property names]]: count, first element's text and attributes, and
+# which of the named JS properties exist on any of the first 50 matching elements.
+# Only the property *names* found are returned, never their values.
 DOM_PROBE_JS = r"""
-(selectors) => selectors.map((sel) => {
+(items) => items.map(([sel, props]) => {
   try {
     const all = document.querySelectorAll(sel);
-    if (!all.length) return [sel, 0, null, null];
+    if (!all.length) return [sel, 0, null, null, []];
     const el = all[0];
     const attrs = {};
     for (const a of [...el.attributes].slice(0, 20)) attrs[a.name] = (a.value || '').slice(0, 200);
-    return [sel, all.length, (el.textContent || '').trim().slice(0, 120), attrs];
-  } catch (e) { return [sel, -1, null, null]; }
+    const found = [];
+    const sample = [...all].slice(0, 50);
+    for (const p of props || []) {
+      try { if (sample.some((e) => e[p] !== undefined)) found.push(p); } catch (e) {}
+    }
+    return [sel, all.length, (el.textContent || '').trim().slice(0, 120), attrs, found];
+  } catch (e) { return [sel, -1, null, null, []]; }
 })
 """
 
@@ -558,11 +568,12 @@ class _CrawlSession:
         selectors = self.probes.dom_selectors()
         if not selectors:
             return
+        wanted = getattr(self.probes, "dom_properties", dict)()
         try:
-            found = page.evaluate(DOM_PROBE_JS, selectors)
+            found = page.evaluate(DOM_PROBE_JS, [[s, wanted.get(s, [])] for s in selectors])
         except PlaywrightError:
             return
-        for sel, count, text, attrs in found:
+        for sel, count, text, attrs, props in found:
             if count and count > 0:
                 self._ev(
                     EvidenceKind.DOM,
@@ -574,6 +585,7 @@ class _CrawlSession:
                         "count": count,
                         "text": mask_text(text or ""),
                         "attributes": {k: mask_text(v) for k, v in (attrs or {}).items()},
+                        "properties": list(props or []),
                         "page": mask_url(page_url),
                     },
                 )
@@ -581,6 +593,7 @@ class _CrawlSession:
     def _run_text_probes(self, source: str, text: str, where: str) -> None:
         if not text:
             return
+        text = text[:MAX_PROBE_TEXT]  # bounds regex work on very large pages or bundles
         for probe in self.text_probes:
             if probe.source != source:
                 continue

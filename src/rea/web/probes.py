@@ -89,5 +89,8 @@ class DefaultProbes:
     def dom_selectors(self) -> list[str]:
         return []
 
+    def dom_properties(self) -> dict[str, list[str]]:
+        return {}
+
     def text_probes(self) -> list[TextProbe]:
         return []

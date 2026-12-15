@@ -1,0 +1,78 @@
+{
+  "_note": "Known answers for the demo site, scanned with the default 5-page limit.",
+  "technologies": {
+    "jQuery": {
+      "version": "3.6.0",
+      "label": "confirmed"
+    },
+    "React": {
+      "version": "18.2.0",
+      "label": "confirmed"
+    },
+    "WordPress": {
+      "version": "6.4.2",
+      "label": "confirmed"
+    },
+    "Nginx": {
+      "version": "1.25.3",
+      "label": "confirmed"
+    },
+    "Express": {
+      "version": null,
+      "label": "confirmed"
+    },
+    "Bootstrap": {
+      "version": "5.3.2",
+      "label": "confirmed"
+    },
+    "Google Analytics": {
+      "version": "GA4",
+      "label": "confirmed"
+    },
+    "Node.js": {
+      "version": null,
+      "label": "guess"
+    },
+    "PHP": {
+      "version": null,
+      "label": "guess"
+    },
+    "MySQL": {
+      "version": null,
+      "label": "guess"
+    },
+    "Open Graph": {
+      "version": null,
+      "label": "confirmed"
+    },
+    "Cart Functionality": {
+      "version": null,
+      "label": "confirmed"
+    }
+  },
+  "endpoints": [
+    "GET /api/users/{id}",
+    "GET /api/products",
+    "POST /api/track",
+    "GET /api/config",
+    "GET /thirdparty/collect (localhost)"
+  ],
+  "services": {
+    "127.0.0.1": "first party",
+    "localhost": "third party"
+  },
+  "features": [
+    "Search",
+    "Contact form",
+    "Login form",
+    "Blog or news",
+    "Product catalogue",
+    "Careers",
+    "Contact page",
+    "About page"
+  ],
+  "source_maps": [
+    "Source map linked: app.js.map",
+    "Source map linked: bootstrap.min.css.map"
+  ]
+}

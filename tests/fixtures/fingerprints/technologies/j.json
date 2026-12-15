@@ -1,0 +1,26 @@
+{
+  "jQuery": {
+    "cats": [
+      59
+    ],
+    "js": {
+      "jQuery.fn.jquery": "([\\d.]+)\\;version:\\1"
+    },
+    "scriptSrc": [
+      "jquery[.-]([\\d.]+)(?:\\.min)?\\.js\\;version:\\1"
+    ],
+    "website": "https://jquery.com"
+  },
+  "jQuery UI": {
+    "cats": [
+      59
+    ],
+    "implies": [
+      "jQuery"
+    ],
+    "js": {
+      "jQuery.ui.version": "([\\d.]+)\\;version:\\1"
+    },
+    "website": "https://jqueryui.com"
+  }
+}
