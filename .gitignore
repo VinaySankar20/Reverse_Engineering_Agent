@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+# Scan data never belongs in the repository
+*.db
+*.db-journal
+rea-data/
+scan-output/
