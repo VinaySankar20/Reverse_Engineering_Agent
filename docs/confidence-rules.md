@@ -63,6 +63,11 @@ Default 70, cap 85. A visible feature suggested by menu or link wording (for
 example a "Careers" link). The section exists, but its content was not
 examined.
 
+### `arch.component`
+Default 90, cap 100. An architecture component (for example "Web server")
+built from detected technologies. It takes the score of its strongest member,
+so a component made only of guesses is itself a guess.
+
 ## Which rule each analyser uses
 
 | Finding | Rule |
@@ -75,6 +80,9 @@ examined.
 | Linked source map | `observed.direct` |
 | Visible feature from forms or structure | `feature.structure` |
 | Visible feature from menu wording | `feature.heuristic` |
+| Architecture component made of detected technologies | `arch.component` |
+| Browser, first-party API, third-party components and the browser's links to them | `observed.direct` |
+| Unknown application server or data store, and every server-side link between components | `inferred.backend` (always a guess) |
 
 A server-side technology seen *directly* (for example `Server: nginx/1.25.3`)
 uses `fp.match` and can be confirmed. Only implied ones are capped as guesses.

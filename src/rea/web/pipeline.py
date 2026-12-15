@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from rea.core.analyser import Analyser
 from rea.fingerprints import FingerprintDB
 from rea.web.analysers.api import ApiAnalyser, SourceMapAnalyser
+from rea.web.analysers.architecture import ArchitectureAnalyser
 from rea.web.analysers.features import FeaturesAnalyser
 from rea.web.analysers.tech import TechAnalyser
 from rea.web.collector import WebCollector
@@ -40,4 +41,5 @@ def website_analysers(db: FingerprintDB | None) -> list[Analyser]:
         ApiAnalyser(),
         SourceMapAnalyser(),
         FeaturesAnalyser(),
+        ArchitectureAnalyser(),
     ]

@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+{# No scripts, no outside resources: even if escaping failed, nothing could run or load. #}
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rea report: {{ s.target }}</title>
+<style>
+  :root { --ok:#1f7a4a; --ok-bg:#e9f6ee; --mid:#a26b00; --mid-bg:#fdf4e2; --low:#6b6b6b; --low-bg:#f1f1f1;
+          --line:#ddd; --ink:#1d1d1f; --soft:#5b5b60; --accent:#2457a6; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 "Segoe UI", Arial, sans-serif; color: var(--ink); margin: 0; background: #fafafa; }
+  header.top { background: #fff; border-bottom: 1px solid var(--line); padding: 18px 28px; }
+  header.top h1 { margin: 0 0 4px; font-size: 22px; }
+  header.top .sub { color: var(--soft); font-size: 13px; }
+  nav.toc { position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--line); padding: 8px 28px; z-index: 5; }
+  nav.toc a { margin-right: 16px; color: var(--accent); text-decoration: none; font-size: 14px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 8px 28px 60px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px; margin: 18px 0; }
+  h2 { margin: 0 0 12px; font-size: 19px; }
+  h3 { margin: 18px 0 8px; font-size: 15px; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
+  .note { background: #f4f7fc; border-left: 4px solid var(--accent); padding: 8px 12px; color: #333; font-size: 13px; margin: 10px 0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .card .n { font-size: 22px; font-weight: 700; }
+  .card .k { color: var(--soft); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { font-size: 12px; color: var(--soft); text-transform: uppercase; letter-spacing: .03em; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 12.5px; }
+  code { background: #f3f3f3; padding: 1px 4px; border-radius: 4px; word-break: break-all; }
+  pre { background: #f6f6f6; border: 1px solid #eee; border-radius: 6px; padding: 8px; overflow: auto; max-height: 260px; margin: 6px 0; white-space: pre-wrap; word-break: break-all; }
+  .badge { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 10px; white-space: nowrap; border: 1.5px solid; }
+  .b-confirmed { color: var(--ok); background: var(--ok-bg); border-color: var(--ok); }
+  .b-likely { color: var(--mid); background: var(--mid-bg); border-color: var(--mid); }
+  .b-guess { color: var(--low); background: var(--low-bg); border-color: var(--low); border-style: dashed; font-style: italic; }
+  details.finding { border: 1px solid #eee; border-radius: 8px; margin: 6px 0; background: #fff; }
+  details.finding > summary { cursor: pointer; padding: 8px 12px; list-style: none; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  details.finding > summary::-webkit-details-marker { display: none; }
+  details.finding > summary::before { content: "▸"; color: var(--soft); }
+  details.finding[open] > summary::before { content: "▾"; }
+  details.finding .body { padding: 2px 14px 12px 30px; font-size: 14px; }
+  details.finding:target, .evidence:target { outline: 3px solid #f0b400; outline-offset: 2px; }
+  .ftitle { font-weight: 600; }
+  .muted { color: var(--soft); font-size: 13px; }
+  .evlinks a, a.ev { font-family: Consolas, monospace; font-size: 12px; color: var(--accent); margin-right: 8px; }
+  .evidence { border: 1px solid #eee; border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: #fff; scroll-margin-top: 50px; }
+  .evidence .head { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+  .kind { font-size: 11px; font-weight: 700; text-transform: uppercase; background: #eef1f6; color: #3b4a63; padding: 1px 6px; border-radius: 4px; }
+  .diagram { border: 1px solid #eee; border-radius: 8px; padding: 6px; background: #fcfcfc; overflow-x: auto; }
+  ul.tight { margin: 4px 0; padding-left: 20px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+  details.finding, .evidence, section { scroll-margin-top: 50px; }
+</style>
+</head>
+<body>
+{% macro badge(c) %}<span class="badge b-{{ c.label }}" title="{{ c.rule_id }}">{{ c.label }} {{ c.score }}</span>{% endmacro %}
+{% macro evlinks(ids) %}<span class="evlinks">{% for e in ids %}<a href="#ev-{{ e }}">{{ e }}</a>{% endfor %}</span>{% endmacro %}
+{% macro finding(f, extra='') %}
+<details class="finding" id="f-{{ f.id }}">
+  <summary>{{ badge(f.confidence) }} <span class="ftitle">{{ f.title }}</span>{% if f.attributes.version %} <code>{{ f.attributes.version }}</code>{% endif %} <span class="muted">{{ extra }}</span> <span class="muted">· {{ f.evidence_ids|length }} evidence</span></summary>
+  <div class="body">
+    <div><strong>Why:</strong> {{ f.confidence.reason }} <span class="muted">(rule <code>{{ f.confidence.rule_id }}</code>)</span></div>
+    {{ caller() if caller else '' }}
+    <div style="margin-top:6px"><strong>Evidence:</strong> {{ evlinks(f.evidence_ids) }}</div>
+  </div>
+</details>
+{% endmacro %}
+
+<header class="top">
+  <h1>Website analysis: <code>{{ s.target }}</code></h1>
+  <div class="sub">Scan <code>{{ d.scan.id }}</code> · started {{ s.started_at }} · {{ s.duration_seconds }} s · status <strong>{{ s.status }}</strong> · {{ d.generator }} · report schema {{ d.schema }}</div>
+</header>
+<nav class="toc">
+  <a href="#summary">Summary</a><a href="#stack">Tech stack</a><a href="#api">API calls &amp; data flow</a><a href="#architecture">Architecture</a><a href="#features">Visible features</a><a href="#evidence">Evidence</a><a href="#limitations">Limitations</a>
+</nav>
+<main>
+
+<section id="summary">
+  <h2>Summary</h2>
+  <div class="note">Everything below comes from passive observation: pages loaded as a normal visitor would load them. All text taken from the website is shown as untrusted data. Secrets and personal data were masked before storage. Click any finding to see why it was made and which evidence supports it.</div>
+  {% if s.stop_reason %}<div class="note" style="border-color:#c0392b"><strong>Scan stopped:</strong> {{ s.stop_reason }}</div>{% endif %}
+  <div class="cards">
+    <div class="card"><div class="n">{{ s.pages_visited|length }}</div><div class="k">pages visited</div></div>
+    <div class="card"><div class="n">{{ s.counts.technology }}</div><div class="k">technologies</div></div>
+    <div class="card"><div class="n">{{ s.counts.endpoint }}</div><div class="k">API endpoints</div></div>
+    <div class="card"><div class="n">{{ s.counts.service }}</div><div class="k">services (domains)</div></div>
+    <div class="card"><div class="n">{{ s.counts.feature }}</div><div class="k">visible features</div></div>
+    <div class="card"><div class="n">{{ s.counts.evidence }}</div><div class="k">evidence items</div></div>
+  </div>
+  <div class="two">
+    <div>
+      <h3>Headline stack</h3>
+      {% if s.headline_stack %}<ul class="tight">{% for t in s.headline_stack %}<li><span class="badge b-{{ t.label }}">{{ t.label }}</span> {{ t.title }}{% if t.version %} <code>{{ t.version }}</code>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p class="muted">No technologies were confirmed or likely.</p>{% endif %}
+      <h3>Third parties contacted</h3>
+      {% if s.third_parties %}<ul class="tight">{% for t in s.third_parties %}<li><code>{{ t }}</code></li>{% endfor %}</ul>{% else %}<p class="muted">None seen.</p>{% endif %}
+    </div>
+    <div>
+      <h3>Confidence</h3>
+      <p><span class="badge b-confirmed">confirmed</span> {{ s.labels.confirmed }} &nbsp; <span class="badge b-likely">likely</span> {{ s.labels.likely }} &nbsp; <span class="badge b-guess">guess</span> {{ s.labels.guess }}</p>
+      <p class="muted">confirmed = directly observed (90–100) · likely = strong indirect evidence (60–89) · guess = inference without direct evidence (0–59). Rules are listed under Limitations.</p>
+      <h3>Pages visited</h3>
+      <ul class="tight">{% for p in s.pages_visited %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
+      <h3>Scan settings</h3>
+      <p class="muted">Max pages {{ s.settings.max_pages }} · delay {{ s.settings.delay }} s · timeout {{ s.settings.timeout }} s · robots.txt respected · forms never submitted{% if s.fingerprints %} · fingerprints {{ s.fingerprints.source }} @ <code>{{ (s.fingerprints.commit or '')[:12] }}</code> ({{ s.fingerprints.licence }}){% endif %}</p>
+      {% if s.links_skipped %}<p class="muted">Links not followed: {% for k, v in s.links_skipped.items() %}{{ k }} ({{ v }}){{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section id="stack">
+  <h2>Tech stack</h2>
+  {% if not tech_groups %}<p class="muted">No technologies detected. See Limitations.</p>{% endif %}
+  {% for cat, items in tech_groups %}
+  <h3>{{ cat }}</h3>
+  {% for f in items %}
+    {% call finding(f, ('implied by ' ~ f.attributes.implied_by) if f.attributes.implied_by else ('matched by ' ~ (f.attributes.matched_by|join(', ')))) %}
+      {% if f.attributes.categories %}<div class="muted">Categories: {{ f.attributes.categories|join(', ') }}{% if f.attributes.backend %} · server-side{% endif %}{% if f.attributes.website %} · project site <code>{{ f.attributes.website }}</code>{% endif %}</div>{% endif %}
+      {% if f.attributes.matches %}<ul class="tight">{% for m in f.attributes.matches %}<li><code>{{ m }}</code></li>{% endfor %}</ul>{% endif %}
+      {% if f.attributes.versions_seen and f.attributes.versions_seen|length > 1 %}<div class="muted">Several versions seen: {{ f.attributes.versions_seen|join(', ') }}</div>{% endif %}
+    {% endcall %}
+  {% endfor %}
+  {% endfor %}
+  {% if fk.exposure %}
+  <h3>Publicly linked source maps</h3>
+  <p class="muted">Recorded only. rea never downloads source maps.</p>
+  {% for f in fk.exposure %}{% call finding(f) %}<div>Map: <code>{{ f.attributes.map_url }}</code></div><div class="muted">{{ f.attributes.note }}</div>{% endcall %}{% endfor %}
+  {% endif %}
+</section>
+
+<section id="api">
+  <h2>API calls and data flow</h2>
+  <p class="muted">Requests the pages made by themselves while loading. Similar URLs are merged (<code>/users/123</code> → <code>/users/{id}</code>). Bodies are shown as field names and types only.</p>
+  <h3>Data flow by service</h3>
+  <table>
+    <tr><th>Service</th><th>Party</th><th>Requests</th><th>Endpoints</th><th>Fields sent</th><th>Sensitive-looking</th></tr>
+    {% for fl in d.data_flow %}
+    <tr>
+      <td><a href="#f-{{ fl.service_id }}"><code>{{ fl.service }}</code></a></td>
+      <td>{{ fl.party }}</td><td>{{ fl.requests }}</td>
+      <td>{% for e in fl.endpoints %}<a href="#f-{{ e.id }}"><code>{{ e.title }}</code></a><br>{% endfor %}</td>
+      <td>{% for n in fl.fields_sent %}<code>{{ n }}</code> {% endfor %}</td>
+      <td>{% for n in fl.sensitive_looking_fields %}<code>{{ n }}</code> {% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <h3>Endpoints</h3>
+  {% for f in fk.endpoint %}
+    {% call finding(f, (f.attributes.count ~ ' call(s), ' ~ ('first party' if f.attributes.first_party else 'third party: ' ~ f.attributes.host))) %}
+      <table>
+        <tr><th>Pattern</th><td><code>{{ f.attributes.method }} {{ f.attributes.host }}{{ f.attributes.pattern }}</code></td></tr>
+        <tr><th>Status</th><td>{{ f.attributes.statuses|join(', ') }} · {{ f.attributes.mimes|join(', ') or 'no content type' }} · style {{ f.attributes.style }}{% if f.attributes.avg_duration_ms %} · avg {{ f.attributes.avg_duration_ms }} ms{% endif %}</td></tr>
+        {% if f.attributes.auth_schemes %}<tr><th>Auth</th><td>{{ f.attributes.auth_schemes|join(', ') }} (token masked)</td></tr>{% endif %}
+        <tr><th>Examples</th><td>{% for x in f.attributes.examples %}<code>{{ x }}</code><br>{% endfor %}</td></tr>
+        {% if f.attributes.request_shape %}<tr><th>Request</th><td><pre>{{ f.attributes.request_shape|pretty }}</pre></td></tr>{% endif %}
+        {% if f.attributes.response_shape %}<tr><th>Response</th><td><pre>{{ f.attributes.response_shape|pretty }}</pre></td></tr>{% endif %}
+      </table>
+    {% endcall %}
+  {% else %}<p class="muted">No API calls were seen while pages loaded.</p>
+  {% endfor %}
+  <h3>Services (grouped by domain)</h3>
+  {% for f in fk.service %}
+    {% call finding(f, f.attributes.party) %}<div>Hosts: {% for h in f.attributes.hosts %}<code>{{ h }}</code> {% endfor %}</div><div class="muted">Resource types: {% for k, v in f.attributes.resource_types.items() %}{{ k }} {{ v }}{{ ", " if not loop.last }}{% endfor %}</div>{% endcall %}
+  {% endfor %}
+</section>
+
+<section id="architecture">
+  <h2>Likely architecture</h2>
+  <div class="note">Solid green = confirmed by direct evidence. Solid amber = likely. <strong>Dashed grey, italic = guess.</strong> The browser side and its requests are observed directly. How the server side is wired together can never be seen from outside, so those links are always guesses.</div>
+  {% if architecture_svg %}<div class="diagram">{{ architecture_svg|safe }}</div>{% else %}<p class="muted">Not enough data for a diagram.</p>{% endif %}
+  <h3>Components</h3>
+  {% for f in fk.architecture %}
+    {% call finding(f, f.attributes.layer) %}{% if f.attributes.members %}<ul class="tight">{% for m in f.attributes.members %}<li><a href="#f-{{ m.finding_id }}">{{ m.title }}</a>{% if m.version %} <code>{{ m.version }}</code>{% endif %} <span class="badge b-{{ m.label }}">{{ m.label }} {{ m.score }}</span></li>{% endfor %}</ul>{% endif %}{% endcall %}
+  {% endfor %}
+  <h3>Links</h3>
+  <table>
+    <tr><th>From</th><th>To</th><th>Type</th><th>Confidence</th><th>Why</th></tr>
+    {% for e in d.architecture.edges %}
+    <tr><td><a href="#f-{{ e.source }}">{{ titles[e.source] }}</a></td><td><a href="#f-{{ e.target }}">{{ titles[e.target] }}</a></td><td>{{ e.type }}</td><td><span class="badge b-{{ e.label }}">{{ e.label }} {{ e.score }}</span></td><td class="muted">{{ e.reason }}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section id="features">
+  <h2>Visible features</h2>
+  <p class="muted">Read from navigation, forms and page structure. Forms were recorded, never filled in or submitted.</p>
+  {% for f in fk.feature %}
+    {% call finding(f, f.attributes.source) %}{% if f.attributes.pages %}<div class="muted">Seen on: {% for p in f.attributes.pages %}<code>{{ p }}</code> {% endfor %}</div>{% endif %}{% endcall %}
+  {% else %}<p class="muted">No features recognised.</p>
+  {% endfor %}
+</section>
+
+<section id="evidence">
+  <h2>Evidence ({{ d.evidence|length }})</h2>
+  <p class="muted">Every stored observation, already masked. Each item lists the findings that cite it.</p>
+  {% for e in d.evidence %}
+  <div class="evidence" id="ev-{{ e.id }}">
+    <div class="head"><span class="kind">{{ e.kind }}</span> <code>{{ e.id }}</code> <span>{{ e.summary }}</span></div>
+    <div class="muted">Source: <code>{{ e.source }}</code> · collected by {{ e.analyser }}{% if e.cited_by %} · cited by {% for fid in e.cited_by %}<a href="#f-{{ fid }}">{{ titles.get(fid, fid) }}</a>{{ ", " if not loop.last }}{% endfor %}{% endif %}</div>
+    <pre>{{ e.data|pretty }}</pre>
+  </div>
+  {% endfor %}
+</section>
+
+<section id="limitations">
+  <h2>Limitations</h2>
+  <p class="muted">What could not be determined, and why.</p>
+  <table>
+    <tr><th>Topic</th><th>Detail</th><th>From</th></tr>
+    {% for l in d.limitations %}<tr><td><strong>{{ l.topic }}</strong></td><td>{{ l.detail }}</td><td class="muted">{{ l.analyser }}</td></tr>{% endfor %}
+  </table>
+  <h3>Confidence rules used</h3>
+  <table>
+    <tr><th>Rule</th><th>Default / cap</th><th>Meaning</th></tr>
+    {% for rid, r in d.confidence_rules.items() %}<tr><td><code>{{ rid }}</code></td><td>{{ r.default }} / {{ r.cap }}</td><td class="muted">{{ r.description }}</td></tr>{% endfor %}
+  </table>
+</section>
+
+</main>
+</body>
+</html>

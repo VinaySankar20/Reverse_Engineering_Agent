@@ -50,3 +50,13 @@ FEATURE_HEURISTIC = register_rule(
         max_score=85,
     )
 )
+ARCH_COMPONENT = register_rule(
+    Rule(
+        id="arch.component",
+        description="An architecture component (for example 'Web server') built from detected "
+        "technologies. It takes the score of its strongest member, so a component made only "
+        "of guesses is itself a guess.",
+        score=90,
+        max_score=100,
+    )
+)
