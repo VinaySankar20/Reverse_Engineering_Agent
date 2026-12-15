@@ -103,3 +103,53 @@ def test_tool_choice_think_on_vs_off(capsys) -> None:
             )
     default = next(r for r in rows if r[0] == "qwen3.5:4b" and r[1] is False)
     assert default[2] >= 6, "default model with thinking off picks the right tool too rarely"
+
+
+REAL_CASES = {
+    "Give me an overview of the scan.": {"get_summary"},
+    "Which version of jQuery does the site use?": {"list_findings", "search_evidence"},
+    "What API endpoints does the site call?": {"list_endpoints"},
+    "Which endpoints need authentication?": {"list_endpoints"},
+    "Show me evidence ev_9ba1d1bcc4df46dd.": {"get_evidence"},
+    "What could not be determined?": {"get_limitations"},
+    "How is the backend probably structured?": {"get_architecture"},
+    "What data is sent to third parties?": {"get_data_flow"},
+    "Tell me more about finding fnd_30c4b926fc6c4b07.": {"get_finding"},
+    "Which findings are only guesses?": {"list_findings"},
+    "What does 'likely' mean in this report?": {"get_confidence_rules"},
+    "Is there a source map exposed?": {"list_findings", "search_evidence"},
+}
+
+
+def test_tool_choice_with_real_tools(demo_scans, capsys) -> None:
+    from rea.agent.prompts import system_prompt
+    from rea.agent.tools import ScanTools
+    from rea.storage import Store
+
+    with Store(demo_scans.db) as store:
+        tools = ScanTools(store, demo_scans.main)
+        specs = tools.specs()
+        sys_text = system_prompt("http://demo.test/", demo_scans.main, "completed")
+    rows = []
+    for model, think in [("qwen3.5:4b", False), ("qwen2.5:7b", False)]:
+        c = _client(model, think)
+        c.chat([ChatMessage("user", "hi")])
+        correct, seconds, misses, prompt_tokens = 0, 0.0, [], 0
+        for question, ok in REAL_CASES.items():
+            r = c.chat([ChatMessage("system", sys_text), ChatMessage("user", question)], specs)
+            first = r.message.tool_calls[0].name if r.message.tool_calls else None
+            correct += first in ok
+            if first not in ok:
+                misses.append(f"{question[:32]!r} -> {first or 'answered without a tool'}")
+            seconds += r.seconds
+            prompt_tokens = r.prompt_tokens
+        rows.append(
+            (model, correct, len(REAL_CASES), seconds / len(REAL_CASES), prompt_tokens, misses)
+        )
+    with capsys.disabled():
+        print("\n--- Tool choice with the real rea tools and system prompt ---")
+        for model, correct, n, sec, ptok, misses in rows:
+            print(f"{model:12} correct {correct}/{n}  avg {sec:4.1f}s  prompt+tools {ptok} tokens")
+            for m in misses:
+                print(f"{'':14}miss: {m}")
+    assert rows[0][1] >= 9, "default model picks the right tool too rarely"
