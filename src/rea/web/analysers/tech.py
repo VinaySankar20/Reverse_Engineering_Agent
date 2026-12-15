@@ -444,7 +444,7 @@ class TechAnalyser(Analyser):
             "implied_by": implied_by,
             "fingerprint_confidence": combined,
             "matched_by": sorted({m.field for m in matches}),
-            "matches": [m.detail for m in matches[:8]],
+            "matches": list(dict.fromkeys(m.detail for m in matches))[:8],
         }
 
     def _direct_finding(

@@ -23,11 +23,6 @@ app = typer.Typer(
 )
 
 
-def _not_yet(milestone: int) -> None:
-    typer.echo(f"Not built yet: arrives in milestone {milestone}.", err=True)
-    raise typer.Exit(code=2)
-
-
 @app.callback()
 def _main() -> None:
     setup_logging(config.logs_dir() / "rea.log")
@@ -134,7 +129,8 @@ def scan(
         typer.echo("\nLimitations:")
         for lim in limitations:
             typer.echo(f"  - {lim.topic}: {lim.detail}")
-    typer.echo("\n(HTML and JSON reports arrive in milestone 4.)")
+    html_path, json_path = _write_report(result.id, out)
+    typer.echo(f"\nReport: {html_path}\nJSON:   {json_path}")
     exit_codes = {"completed": 0, "partial": 0, "blocked": 3, "failed": 1}
     raise typer.Exit(code=exit_codes.get(result.status.value, 1))
 
@@ -145,7 +141,22 @@ def report(
     out: Annotated[Path | None, typer.Option(help="Folder for the report files")] = None,
 ) -> None:
     """Rebuild the HTML and JSON report from saved scan data."""
-    _not_yet(4)
+    from rea.report import ScanNotFoundError
+
+    try:
+        html_path, json_path = _write_report(scan_id, out)
+    except ScanNotFoundError:
+        typer.echo(f"No scan with id {scan_id!r}. See: rea list", err=True)
+        raise typer.Exit(code=2) from None
+    typer.echo(f"Report: {html_path}\nJSON:   {json_path}")
+
+
+def _write_report(scan_id: str, out: Path | None) -> tuple[Path, Path]:
+    from rea.report import build_report_data, write_reports
+
+    with Store(config.db_path()) as store:
+        data = build_report_data(store, scan_id)
+    return write_reports(data, out or (config.scans_dir() / scan_id))
 
 
 @app.command("list")

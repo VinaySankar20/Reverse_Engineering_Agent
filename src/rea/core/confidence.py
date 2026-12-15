@@ -14,6 +14,7 @@ Label bands (fixed):
 
 from __future__ import annotations
 
+import importlib
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -62,6 +63,25 @@ class Rule:
 
 RULES: dict[str, Rule] = {}
 
+# Modules that register more rules. They are imported on first lookup, so stored findings
+# can always be read back, whichever part of rea is running (scan, report, tests ...).
+# A later analyser family (firmware, Android ...) adds its rules module here.
+RULE_MODULES = ["rea.web.analysers.rules"]
+_loaded = False
+
+
+def _ensure_loaded() -> None:
+    global _loaded
+    if not _loaded:
+        _loaded = True
+        for name in RULE_MODULES:
+            importlib.import_module(name)
+
+
+def all_rules() -> dict[str, Rule]:
+    _ensure_loaded()
+    return RULES
+
 
 def register_rule(rule: Rule) -> Rule:
     if rule.id in RULES and RULES[rule.id] != rule:
@@ -71,6 +91,8 @@ def register_rule(rule: Rule) -> Rule:
 
 
 def get_rule(rule_id: str) -> Rule:
+    if rule_id not in RULES:
+        _ensure_loaded()
     try:
         return RULES[rule_id]
     except KeyError:

@@ -11,9 +11,10 @@ and carries a confidence. Links between components are relationships:
 
 from __future__ import annotations
 
+import itertools
 from typing import Any
 
-from rea.core.analyser import AnalysisContext, Analyser, AnalyserResult, Stage, register
+from rea.core.analyser import Analyser, AnalyserResult, AnalysisContext, Stage, register
 from rea.core.models import (
     EvidenceKind,
     Finding,
@@ -28,24 +29,64 @@ from rea.web.analysers.rules import ARCH_COMPONENT
 # layer that lists one of its categories.
 SERVER_LAYERS: list[tuple[str, str, frozenset[str]]] = [
     ("server", "Web server", frozenset({"Web servers", "Web server extensions"})),
-    ("edge", "Edge / CDN / proxy",
-     frozenset({"CDN", "Reverse proxies", "Load balancers", "Security"})),
-    ("app", "Application",
-     frozenset({"CMS", "Web frameworks", "Ecommerce", "Blogs", "Static site generator",
-                "Page builders", "LMS", "Wikis", "Message boards", "DMS", "CRM"})),
+    (
+        "edge",
+        "Edge / CDN / proxy",
+        frozenset({"CDN", "Reverse proxies", "Load balancers", "Security"}),
+    ),
+    (
+        "app",
+        "Application",
+        frozenset(
+            {
+                "CMS",
+                "Web frameworks",
+                "Ecommerce",
+                "Blogs",
+                "Static site generator",
+                "Page builders",
+                "LMS",
+                "Wikis",
+                "Message boards",
+                "DMS",
+                "CRM",
+            }
+        ),
+    ),
     ("runtime", "Language / runtime", frozenset({"Programming languages", "Operating systems"})),
-    ("data", "Data store",
-     frozenset({"Databases", "Database managers", "Caching", "Search engines",
-                "Network storage"})),
+    (
+        "data",
+        "Data store",
+        frozenset(
+            {"Databases", "Database managers", "Caching", "Search engines", "Network storage"}
+        ),
+    ),
     ("hosting", "Hosting", frozenset({"Hosting", "PaaS", "IaaS", "Containers", "Hosting panels"})),
 ]
-CLIENT_CATEGORIES = frozenset({
-    "JavaScript frameworks", "JavaScript libraries", "UI frameworks", "Font scripts",
-    "JavaScript graphics", "Mobile frameworks", "Rich text editors", "Video players", "Maps",
-    "Widgets", "Ecommerce frontends", "Analytics", "Tag managers", "Cookie compliance",
-    "Advertising", "Live chat", "RUM", "A/B Testing", "Miscellaneous",
-})
-# Front-to-back order in which server-side components are linked.
+CLIENT_CATEGORIES = frozenset(
+    {
+        "JavaScript frameworks",
+        "JavaScript libraries",
+        "UI frameworks",
+        "Font scripts",
+        "JavaScript graphics",
+        "Mobile frameworks",
+        "Rich text editors",
+        "Video players",
+        "Maps",
+        "Widgets",
+        "Ecommerce frontends",
+        "Analytics",
+        "Tag managers",
+        "Cookie compliance",
+        "Advertising",
+        "Live chat",
+        "RUM",
+        "A/B Testing",
+        "Miscellaneous",
+    }
+)
+# Front-to-back order of server-side components.
 CHAIN = ["edge", "server", "app", "runtime", "data"]
 MAX_EVIDENCE = 20
 
@@ -100,12 +141,24 @@ class ArchitectureAnalyser(Analyser):
             if layer:
                 by_layer.setdefault(layer, []).append(t)
 
-        def component(layer: str, title: str, members: list[Finding], evidence: list[str],
-                      conf: Any, extra: dict[str, Any] | None = None) -> Finding:
+        def component(
+            layer: str,
+            title: str,
+            members: list[Finding],
+            evidence: list[str],
+            conf: Any,
+            extra: dict[str, Any] | None = None,
+        ) -> Finding:
             f = ctx.make_finding(
-                FindingKind.ARCHITECTURE, title, conf, evidence,
-                attributes={"layer": layer, "members": [_member(m) for m in members],
-                            **(extra or {})},
+                FindingKind.ARCHITECTURE,
+                title,
+                conf,
+                evidence,
+                attributes={
+                    "layer": layer,
+                    "members": [_member(m) for m in members],
+                    **(extra or {}),
+                },
             )
             result.findings.append(f)
             return f
@@ -114,8 +167,7 @@ class ArchitectureAnalyser(Analyser):
             best = max(members, key=lambda m: m.confidence.score)
             conf = confidence(
                 ARCH_COMPONENT.id,
-                f"Based on {best.title} ({best.confidence.label.value}, "
-                f"{best.confidence.score}).",
+                f"Based on {best.title} ({best.confidence.label.value}, {best.confidence.score}).",
                 best.confidence.score,
             )
             return component(layer, title, members, _evidence(members), conf)
@@ -123,7 +175,10 @@ class ArchitectureAnalyser(Analyser):
         # The visitor's browser, with client-side technologies inside it.
         page_ids = [p.id for p in pages][:MAX_EVIDENCE]
         browser = component(
-            "browser", "Visitor's browser", by_layer.get("client", []), page_ids,
+            "browser",
+            "Visitor's browser",
+            by_layer.get("client", []),
+            page_ids,
             confidence("observed.direct", f"rea loaded {len(pages)} page(s) in a browser."),
         )
 
@@ -137,62 +192,115 @@ class ArchitectureAnalyser(Analyser):
         api = None
         if first_party_eps:
             api = component(
-                "api", f"First-party API ({len(first_party_eps)} endpoints)",
-                first_party_eps, _evidence(first_party_eps),
-                confidence("observed.direct",
-                           "The browser called these endpoints on the site's own domain."),
+                "api",
+                f"First-party API ({len(first_party_eps)} endpoints)",
+                first_party_eps,
+                _evidence(first_party_eps),
+                confidence(
+                    "observed.direct",
+                    "The browser called these endpoints on the site's own domain.",
+                ),
                 {"styles": sorted({e.attributes.get("style") for e in first_party_eps})},
             )
             json_eps = [e for e in first_party_eps if e.attributes.get("response_shape")]
             if "app" not in nodes:
                 nodes["app"] = component(
-                    "app", "Application server (type unknown)", [], _evidence(first_party_eps),
-                    confidence("inferred.backend",
-                               "Something on the server answers the API calls, but nothing "
-                               "reveals what it is."),
+                    "app",
+                    "Application server (type unknown)",
+                    [],
+                    _evidence(first_party_eps),
+                    confidence(
+                        "inferred.backend",
+                        "Something on the server answers the API calls, but nothing "
+                        "reveals what it is.",
+                    ),
                 )
             if "data" not in nodes and json_eps:
                 nodes["data"] = component(
-                    "data", "Data store (type unknown)", [], _evidence(json_eps),
-                    confidence("inferred.backend",
-                               "The API returns structured records, which usually come from a "
-                               "database, but nothing reveals which one (or whether there is "
-                               "one)."),
+                    "data",
+                    "Data store (type unknown)",
+                    [],
+                    _evidence(json_eps),
+                    confidence(
+                        "inferred.backend",
+                        "The API returns structured records, which usually come from a "
+                        "database, but nothing reveals which one (or whether there is "
+                        "one).",
+                    ),
                 )
 
         # Links: what the browser did is observed; server-side wiring is a guess.
-        def link(src: Finding, dst: Finding, rel: RelationshipType, conf: Any,
-                 evidence: list[str]) -> None:
+        def link(
+            src: Finding, dst: Finding, rel: RelationshipType, conf: Any, evidence: list[str]
+        ) -> None:
             result.relationships.append(ctx.make_relationship(src, dst, rel, conf, evidence))
 
         front = next((nodes[layer] for layer in CHAIN if layer in nodes), None)
         if front is not None:
-            link(browser, front, RelationshipType.CALLS,
-                 confidence("observed.direct", "The browser loaded pages from the site."),
-                 page_ids)
+            link(
+                browser,
+                front,
+                RelationshipType.CALLS,
+                confidence("observed.direct", "The browser loaded pages from the site."),
+                page_ids,
+            )
         if api is not None:
-            link(browser, api, RelationshipType.CALLS,
-                 confidence("observed.direct", "API requests were seen in network traffic."),
-                 api.evidence_ids)
-        chain = [nodes[layer] for layer in CHAIN if layer in nodes]
-        for upper, lower in zip(chain, chain[1:], strict=False):
-            rel = RelationshipType.USES if lower.attributes["layer"] in ("runtime", "data") \
-                else RelationshipType.CALLS
-            link(upper, lower, rel,
-                 confidence("inferred.backend",
-                            f"Typical set-up: {upper.title} in front of {lower.title}. "
-                            "Server-side wiring is not visible from outside."),
-                 _evidence([upper, lower])[:4])
+            link(
+                browser,
+                api,
+                RelationshipType.CALLS,
+                confidence("observed.direct", "API requests were seen in network traffic."),
+                api.evidence_ids,
+            )
+        # Front to back: edge -> web server -> application (each in front of the next),
+        # then the application (or the deepest front layer) uses a runtime and a data store.
+        chain = [nodes[layer] for layer in ("edge", "server", "app") if layer in nodes]
+        for upper, lower in itertools.pairwise(chain):
+            link(
+                upper,
+                lower,
+                RelationshipType.CALLS,
+                confidence(
+                    "inferred.backend",
+                    f"Typical set-up: {upper.title} in front of {lower.title}. "
+                    "Server-side wiring is not visible from outside.",
+                ),
+                _evidence([upper, lower])[:4],
+            )
+        owner = chain[-1] if chain else None
+        for layer in ("runtime", "data"):
+            if owner is not None and layer in nodes:
+                link(
+                    owner,
+                    nodes[layer],
+                    RelationshipType.USES,
+                    confidence(
+                        "inferred.backend",
+                        f"{owner.title} probably uses {nodes[layer].title}. "
+                        "Server-side wiring is not visible from outside.",
+                    ),
+                    _evidence([owner, nodes[layer]])[:4],
+                )
         if api is not None and "app" in nodes:
-            link(api, nodes["app"], RelationshipType.HOSTED_ON,
-                 confidence("inferred.backend",
-                            "The API is most likely served by the application, but this "
-                            "cannot be seen from outside."),
-                 _evidence([api, nodes["app"]])[:4])
+            link(
+                api,
+                nodes["app"],
+                RelationshipType.HOSTED_ON,
+                confidence(
+                    "inferred.backend",
+                    "The API is most likely served by the application, but this "
+                    "cannot be seen from outside.",
+                ),
+                _evidence([api, nodes["app"]])[:4],
+            )
         if "hosting" in nodes and front is not None:
-            link(front, nodes["hosting"], RelationshipType.HOSTED_ON,
-                 confidence("inferred.backend", "The site appears to run on this hosting."),
-                 _evidence([front, nodes["hosting"]])[:4])
+            link(
+                front,
+                nodes["hosting"],
+                RelationshipType.HOSTED_ON,
+                confidence("inferred.backend", "The site appears to run on this hosting."),
+                _evidence([front, nodes["hosting"]])[:4],
+            )
 
         # Third parties the browser contacted.
         for s in services:
@@ -200,11 +308,21 @@ class ArchitectureAnalyser(Analyser):
                 continue
             eps = [e for e in endpoints if e.attributes.get("host") in s.attributes["hosts"]]
             node = component(
-                "third_party", s.title, eps, s.evidence_ids, s.confidence,
+                "third_party",
+                s.title,
+                eps,
+                s.evidence_ids,
+                s.confidence,
                 {"hosts": s.attributes["hosts"], "request_count": s.attributes["request_count"]},
             )
-            link(browser, node, RelationshipType.CALLS,
-                 confidence("observed.direct",
-                            f"The browser sent {s.attributes['request_count']} request(s) here."),
-                 s.evidence_ids)
+            link(
+                browser,
+                node,
+                RelationshipType.CALLS,
+                confidence(
+                    "observed.direct",
+                    f"The browser sent {s.attributes['request_count']} request(s) here.",
+                ),
+                s.evidence_ids,
+            )
         return result

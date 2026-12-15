@@ -123,8 +123,11 @@ def render_architecture(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]
             f'<path d="M0,0 L10,5 L0,10 z" fill="{st["stroke"]}"/></marker>'
         )
     out.append("</defs>")
-    for col, title in (("third_party", "Third-party services"), ("browser", "Visitor's browser"),
-                       ("first_party", "The site's own servers")):
+    for col, title in (
+        ("third_party", "Third-party services"),
+        ("browser", "Visitor's browser"),
+        ("first_party", "The site's own servers"),
+    ):
         out.append(
             f'<text x="{COL_X[col]}" y="28" font-weight="700" font-size="14" fill="#333">'
             f"{_t(title)}</text>"
@@ -167,7 +170,7 @@ def render_architecture(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]
             f'stroke="{st["stroke"]}" stroke-width="{st["width"]}"{dash}>'
             f"<title>{_t(n.get('reason', ''), 300)}</title></rect>"
         )
-        tag = f'{n["label"]} {n["score"]}'
+        tag = f"{n['label']} {n['score']}"
         out.append(
             f'<text x="{b.x + 10}" y="{b.y + 18}" font-weight="700" fill="#222"{italic}>'
             f"{_t(n['title'], 34)}</text>"

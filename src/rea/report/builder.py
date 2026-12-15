@@ -24,25 +24,34 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from rea import __version__
-from rea.core.confidence import RULES
+from rea.core.confidence import all_rules
 from rea.core.masking import is_sensitive_name, mask_data
 from rea.core.models import FindingKind
 from rea.report.svg import render_architecture
 from rea.storage import Store
 
 REPORT_SCHEMA = "rea.report/1"
+
+
+class ScanNotFoundError(LookupError):
+    pass
+
+
 TEMPLATES = Path(__file__).parent / "templates"
 _MASK_KIND = re.compile(r"\[MASKED:(\w+)\]")
 
 STANDARD_LIMITATIONS = [
-    ("Passive analysis only",
-     "rea loads pages like a normal visitor. It never logs in, submits forms, clicks, guesses "
-     "hidden URLs or tests for vulnerabilities, so anything behind those actions is unseen."),
-    ("Masked data",
-     "Passwords, tokens, keys, cookie values, emails and other personal data were masked before "
-     "storage. Request and response bodies are kept only as field names and types."),
-    ("Snapshot",
-     "This report describes the site at the time of the scan, from the pages visited."),
+    (
+        "Passive analysis only",
+        "rea loads pages like a normal visitor. It never logs in, submits forms, clicks, guesses "
+        "hidden URLs or tests for vulnerabilities, so anything behind those actions is unseen.",
+    ),
+    (
+        "Masked data",
+        "Passwords, tokens, keys, cookie values, emails and other personal data were masked before "
+        "storage. Request and response bodies are kept only as field names and types.",
+    ),
+    ("Snapshot", "This report describes the site at the time of the scan, from the pages visited."),
 ]
 
 
@@ -53,7 +62,7 @@ def _dt(value: Any) -> str | None:
 def build_report_data(store: Store, scan_id: str) -> dict[str, Any]:
     scan = store.get_scan(scan_id)
     if scan is None:
-        raise KeyError(f"no scan with id {scan_id!r}")
+        raise ScanNotFoundError(f"no scan with id {scan_id!r}")
     target = store.get_target(scan.target_id)
     findings = store.get_findings(scan_id)
     evidence = store.get_evidence(scan_id)
@@ -78,11 +87,13 @@ def build_report_data(store: Store, scan_id: str) -> dict[str, Any]:
             e.model_dump(mode="json") | {"cited_by": cited_by.get(e.id, [])} for e in evidence
         ],
         "limitations": [lim.model_dump(mode="json") for lim in limitations]
-        + [{"id": f"std-{i}", "scan_id": scan_id, "topic": t, "detail": d, "analyser": "rea"}
-           for i, (t, d) in enumerate(STANDARD_LIMITATIONS)],
+        + [
+            {"id": f"std-{i}", "scan_id": scan_id, "topic": t, "detail": d, "analyser": "rea"}
+            for i, (t, d) in enumerate(STANDARD_LIMITATIONS)
+        ],
         "confidence_rules": {
             rid: {"description": r.description, "default": r.score, "cap": r.max_score}
-            for rid, r in sorted(RULES.items())
+            for rid, r in sorted(all_rules().items())
             if any(f.confidence.rule_id == rid for f in findings)
         },
     }
@@ -102,8 +113,10 @@ def _by_kind(data: dict[str, Any], kind: FindingKind) -> list[dict[str, Any]]:
 def _summary(data: dict[str, Any]) -> dict[str, Any]:
     scan = data["scan"]
     collector = scan.get("ext", {}).get("web.collector", {})
-    tech = sorted(_by_kind(data, FindingKind.TECHNOLOGY),
-                  key=lambda f: (-f["confidence"]["score"], f["title"]))
+    tech = sorted(
+        _by_kind(data, FindingKind.TECHNOLOGY),
+        key=lambda f: (-f["confidence"]["score"], f["title"]),
+    )
     labels = Counter(f["confidence"]["label"] for f in data["findings"])
     started, finished = scan.get("started_at"), scan.get("finished_at")
     duration = None
@@ -128,12 +141,19 @@ def _summary(data: dict[str, Any]) -> dict[str, Any]:
         },
         "labels": {k: labels.get(k, 0) for k in ("confirmed", "likely", "guess")},
         "headline_stack": [
-            {"title": f["title"], "version": f["attributes"].get("version"),
-             "label": f["confidence"]["label"]}
-            for f in tech if f["confidence"]["label"] != "guess"
+            {
+                "title": f["title"],
+                "version": f["attributes"].get("version"),
+                "label": f["confidence"]["label"],
+            }
+            for f in tech
+            if f["confidence"]["label"] != "guess"
         ][:12],
-        "third_parties": [s["title"] for s in _by_kind(data, FindingKind.SERVICE)
-                          if not s["attributes"].get("first_party")],
+        "third_parties": [
+            s["title"]
+            for s in _by_kind(data, FindingKind.SERVICE)
+            if not s["attributes"].get("first_party")
+        ],
     }
 
 
@@ -141,15 +161,26 @@ def _architecture(data: dict[str, Any]) -> dict[str, Any]:
     arch = _by_kind(data, FindingKind.ARCHITECTURE)
     ids = {f["id"] for f in arch}
     nodes = [
-        {"id": f["id"], "title": f["title"], "label": f["confidence"]["label"],
-         "score": f["confidence"]["score"], "reason": f["confidence"]["reason"],
-         "layer": f["attributes"].get("layer"), "members": f["attributes"].get("members", [])}
+        {
+            "id": f["id"],
+            "title": f["title"],
+            "label": f["confidence"]["label"],
+            "score": f["confidence"]["score"],
+            "reason": f["confidence"]["reason"],
+            "layer": f["attributes"].get("layer"),
+            "members": f["attributes"].get("members", []),
+        }
         for f in arch
     ]
     edges = [
-        {"source": r["source_id"], "target": r["target_id"], "type": r["type"],
-         "label": r["confidence"]["label"], "score": r["confidence"]["score"],
-         "reason": r["confidence"]["reason"]}
+        {
+            "source": r["source_id"],
+            "target": r["target_id"],
+            "type": r["type"],
+            "label": r["confidence"]["label"],
+            "score": r["confidence"]["score"],
+            "reason": r["confidence"]["reason"],
+        }
         for r in data["relationships"]
         if r["source_id"] in ids and r["target_id"] in ids
     ]
@@ -180,17 +211,22 @@ def _data_flow(data: dict[str, Any]) -> list[dict[str, Any]]:
             sent.update(names)
             personal.update(n for n in names if is_sensitive_name(n))
             for ex in a.get("examples", []):
-                personal.update(f"{k} (value seen in a URL)" for k in _MASK_KIND.findall(ex)
-                                if k not in ("value", "token", "uuid"))
-        flows.append({
-            "service": s["title"],
-            "service_id": s["id"],
-            "party": s["attributes"].get("party"),
-            "requests": s["attributes"].get("request_count"),
-            "endpoints": [{"id": e["id"], "title": e["title"]} for e in eps],
-            "fields_sent": sorted(sent),
-            "sensitive_looking_fields": sorted(personal),
-        })
+                personal.update(
+                    f"{k} (value seen in a URL)"
+                    for k in _MASK_KIND.findall(ex)
+                    if k not in ("value", "token", "uuid")
+                )
+        flows.append(
+            {
+                "service": s["title"],
+                "service_id": s["id"],
+                "party": s["attributes"].get("party"),
+                "requests": s["attributes"].get("request_count"),
+                "endpoints": [{"id": e["id"], "title": e["title"]} for e in eps],
+                "fields_sent": sorted(sent),
+                "sensitive_looking_fields": sorted(personal),
+            }
+        )
     return sorted(flows, key=lambda f: (f["party"] != "first party", f["service"]))
 
 
@@ -224,13 +260,17 @@ def render_html(data: dict[str, Any]) -> str:
         tech_groups[cats[0]].append(f)
     finding_titles = {f["id"]: f["title"] for f in data["findings"]}
     svg = render_architecture(data["architecture"]["nodes"], data["architecture"]["edges"])
-    return _environment().get_template("report.html.j2").render(
-        d=data,
-        s=data["summary"],
-        fk=findings_by_kind,
-        tech_groups=sorted(tech_groups.items()),
-        titles=finding_titles,
-        architecture_svg=svg,  # built from escaped text only
+    return (
+        _environment()
+        .get_template("report.html.j2")
+        .render(
+            d=data,
+            s=data["summary"],
+            fk=findings_by_kind,
+            tech_groups=sorted(tech_groups.items()),
+            titles=finding_titles,
+            architecture_svg=svg,  # built from escaped text only
+        )
     )
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from rea.core.confidence import RULES, ConfidenceLabel, label_for
+from rea.core.confidence import ConfidenceLabel, all_rules, label_for
 from rea.core.models import Confidence, Finding, FindingKind, confidence
 
 
@@ -85,4 +85,4 @@ def test_extension_field_round_trip() -> None:
 def test_rules_documented() -> None:
     doc = (Path(__file__).parents[1] / "docs" / "confidence-rules.md").read_text(encoding="utf-8")
     documented = set(re.findall(r"^### `([^`]+)`", doc, flags=re.M))
-    assert documented == set(RULES), "docs/confidence-rules.md is out of step with the code"
+    assert documented == set(all_rules()), "docs/confidence-rules.md is out of step with the code"

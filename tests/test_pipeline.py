@@ -165,10 +165,10 @@ def test_cli_list(rea_home: Path) -> None:
     assert "completed" in result.output
 
 
-def test_cli_report_not_built_yet(rea_home: Path) -> None:
-    result = CliRunner().invoke(app, ["report", "scan_x"])
+def test_cli_report_unknown_scan(rea_home: Path) -> None:
+    result = CliRunner().invoke(app, ["report", "scan_does_not_exist"])
     assert result.exit_code == 2
-    assert "milestone 4" in result.output
+    assert "No scan with id" in result.output
 
 
 def test_cli_scan_rejects_bad_url(rea_home: Path) -> None:

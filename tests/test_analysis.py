@@ -93,11 +93,11 @@ def test_every_finding_has_existing_evidence(analysed: Analysed) -> None:
 
 
 def test_every_finding_has_documented_confidence(analysed: Analysed) -> None:
-    from rea.core.confidence import RULES
+    from rea.core.confidence import all_rules
 
     for f in analysed.findings:
         c = f.confidence
-        assert c.rule_id in RULES and c.reason and 0 <= c.score <= 100, f.title
+        assert c.rule_id in all_rules() and c.reason and 0 <= c.score <= 100, f.title
 
 
 def test_implied_backend_is_a_guess_with_relationship(analysed: Analysed) -> None:
