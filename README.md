@@ -102,7 +102,7 @@ secrets, so you can check what rea reports against the truth.
 | Tech stack | Technologies by category, with versions. Click one to see why, the rule used and its evidence. Also linked source maps |
 | API calls and data flow | Endpoints with similar URLs merged (`/users/123` → `/users/{id}`), request and response structure (field names and types only), auth scheme, and a per-service table of the fields sent, with sensitive-looking ones flagged |
 | Likely architecture | Diagram: **solid green = confirmed, solid amber = likely, dashed grey italic = guess**. Hover for the reason |
-| Visible features | Login, search, contact form and so on from forms, plus sections from menu wording |
+| Visible features | Login, search, contact form and so on from forms (confirmed), plus sections suggested by menu, button and heading wording (likely) |
 | Evidence | Every stored observation. Each item links back to the findings that cite it |
 | Limitations | What could not be determined and why, plus the confidence rules used |
 

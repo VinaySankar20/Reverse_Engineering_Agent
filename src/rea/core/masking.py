@@ -182,9 +182,21 @@ def shannon_entropy(value: str) -> float:
     return -sum(c / n * math.log2(c / n) for c in counts.values())
 
 
+def is_slug(value: str) -> bool:
+    """Readable words joined by - or _, optionally with numbers: 'historical-fiction_4'.
+
+    Every part is all letters or all digits, and at least two parts are words of three or
+    more letters. Random tokens mix letters and digits inside one part, so they fail this.
+    """
+    parts = [p for p in re.split(r"[-_]", value) if p]
+    if not parts or not all(p.isalpha() or p.isdigit() for p in parts):
+        return False
+    return sum(1 for p in parts if p.isalpha() and len(p) >= 3) >= 2
+
+
 def looks_like_token(value: str, min_len: int = 20) -> bool:
     """A long, random-looking string of letters and digits (likely an id or secret)."""
-    if len(value) < min_len or not _TOKEN_CHARS.fullmatch(value):
+    if len(value) < min_len or not _TOKEN_CHARS.fullmatch(value) or is_slug(value):
         return False
     if not (re.search(r"[A-Za-z]", value) and re.search(r"\d", value)):
         return False

@@ -41,6 +41,11 @@ text match in HTML, scripts or CSS).
   a script URL): score **95**.
 * Below 100%: score = 0.9 × fingerprint confidence (so a single 50% pattern
   gives 45, a guess).
+* **Server-side technologies** (languages, databases, web servers, frameworks,
+  hosting …) need *direct* evidence: the site's own response headers, cookies,
+  page URLs or meta tags. If only indirect clues matched (text inside scripts or
+  HTML, script URLs, DOM elements, JS globals), the finding uses
+  `inferred.backend` instead and stays a guess (at most 59).
 
 ### `fp.implied`
 Default 65, cap 75. Not seen directly, but implied by a detected technology in
@@ -59,9 +64,9 @@ form with a password field (login), a search field, a contact form (email
 field and message box), a file upload field, a single-email form (newsletter).
 
 ### `feature.heuristic`
-Default 70, cap 85. A visible feature suggested by menu or link wording (for
-example a "Careers" link). The section exists, but its content was not
-examined.
+Default 70, cap 85. A visible feature suggested by the wording of menu links,
+buttons or headings (for example a "Careers" link or an "Add to basket"
+button). The section exists, but its content was not examined.
 
 ### `arch.component`
 Default 90, cap 100. An architecture component (for example "Web server")
@@ -79,7 +84,7 @@ so a component made only of guesses is itself a guess.
 | API endpoint (requests grouped by method and URL pattern) | `observed.direct` |
 | Linked source map | `observed.direct` |
 | Visible feature from forms or structure | `feature.structure` |
-| Visible feature from menu wording | `feature.heuristic` |
+| Visible feature from menu, button or heading wording | `feature.heuristic` |
 | Architecture component made of detected technologies | `arch.component` |
 | Browser, first-party API, third-party components and the browser's links to them | `observed.direct` |
 | Unknown application server or data store, and every server-side link between components | `inferred.backend` (always a guess) |

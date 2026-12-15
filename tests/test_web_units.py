@@ -112,3 +112,14 @@ def test_form_fields_shape() -> None:
         "user": "string",
         "password": "string",
     }
+
+
+def test_page_key_treats_index_pages_as_their_folder() -> None:
+    """Regression (books.toscrape.com): / and /index.html were both loaded."""
+    from rea.web.urls import page_key
+
+    assert page_key("https://x.test/") == page_key("https://x.test/index.html")
+    assert page_key("https://x.test/a/") == page_key("https://x.test/a/INDEX.HTM")
+    assert page_key("https://x.test/a/") == page_key("https://x.test/a/index.php")
+    assert page_key("https://x.test/a/index.html?page=2") != page_key("https://x.test/a/")
+    assert page_key("https://x.test/indexes.html") != page_key("https://x.test/")

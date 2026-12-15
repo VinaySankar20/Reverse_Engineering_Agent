@@ -1,8 +1,9 @@
 """Visible features, read from navigation, forms and page structure.
 
 Form-based features (login, search, contact ...) come straight from the page
-structure and score "confirmed". Menu- and link-based features (a "Careers"
-link) only show that a section exists, so they score "likely".
+structure and score "confirmed". Features suggested by wording (a "Careers"
+menu link, an "Add to basket" button, an "All products" heading) only show that
+a section exists, so they score "likely".
 """
 
 from __future__ import annotations
@@ -103,6 +104,15 @@ class FeaturesAnalyser(Analyser):
                         if rx.search(text) or rx.search(path):
                             heuristic[feature].add(ev, f"menu link {text or path!r}")
             elif element == "structure":
+                # Button labels and main headings carry the same wording as menus
+                # ("Add to basket", "All products").
+                labelled = [("button", b) for b in d.get("buttons", [])] + [
+                    ("heading", h.get("text") or "") for h in d.get("headings", [])
+                ]
+                for where, text in labelled:
+                    for feature, rx in LINK_FEATURES:
+                        if text and rx.search(text):
+                            heuristic[feature].add(ev, f"{where} {text!r}")
                 for url in d.get("iframes", []):
                     site = site_of(host_of(url))
                     if site and site != home_site:

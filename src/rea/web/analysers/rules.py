@@ -44,8 +44,9 @@ FEATURE_STRUCTURE = register_rule(
 FEATURE_HEURISTIC = register_rule(
     Rule(
         id="feature.heuristic",
-        description="A visible feature suggested by link or menu wording (for example a "
-        "'Careers' link). The section exists, but what it contains was not examined.",
+        description="A visible feature suggested by the wording of menu links, buttons or "
+        "headings (for example a 'Careers' link or an 'Add to basket' button). The section "
+        "exists, but what it contains was not examined.",
         score=70,
         max_score=85,
     )

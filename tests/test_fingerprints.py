@@ -258,6 +258,7 @@ def test_missing_fingerprints_is_a_limitation(store: Store, rea_home: Path) -> N
         ("/files/9f86d081884c7d659a2feaa0c55ad015", "/files/{hash}"),
         ("/s/aB3dE6gH9jK2mN5pQ8", "/s/{token}"),
         ("/blog/hello-world", "/blog/hello-world"),
+        ("/books/historical-fiction_4/index.html", "/books/historical-fiction_4/index.html"),
         ("/", "/"),
     ],
 )
@@ -328,3 +329,66 @@ def test_dom_property_checks_need_the_property(store: Store) -> None:
         ],
     )
     assert with_prop["PropLib"].confidence.label.value == "confirmed"
+
+
+def test_backend_from_indirect_clue_is_a_guess(store: Store) -> None:
+    """Regression (books.toscrape.com): '.php?' inside a script must not 'confirm' PHP."""
+    techs = {
+        "PHP": {"cats": [3], "scripts": [r"\.php\?"], "headers": {"X-Powered-By": "php"}},
+    }
+    parser = _Parser()
+    cats = {1: "JavaScript libraries", 2: "Databases", 3: "Programming languages"}
+    db = FingerprintDB(parse_technologies(techs, cats, parser), cats)
+
+    def run(items):
+        scan = run_pipeline(
+            store,
+            Target(kind=TargetKind.WEBSITE, locator="https://x.test/"),
+            [_Evidence(items), TechAnalyser(db)],
+        )
+        return {f.title: f for f in store.get_findings(scan.id)}
+
+    indirect = run(
+        [
+            (
+                EvidenceKind.CONTENT_MATCH,
+                {"probe": "PHP|scripts|0", "source": "scripts", "excerpt": ".php?", "groups": []},
+            )
+        ]
+    )
+    assert indirect["PHP"].confidence.label.value == "guess"
+    assert indirect["PHP"].confidence.rule_id == "inferred.backend"
+
+    direct = run([(EvidenceKind.HEADER, {"name": "x-powered-by", "value": "PHP/8.2"})])
+    assert direct["PHP"].confidence.label.value == "confirmed"
+
+
+def test_features_from_buttons_and_headings(store: Store) -> None:
+    """Regression (books.toscrape.com): sidebar menus and 'Add to basket' buttons gave no
+    features at all."""
+    from rea.web.analysers.features import FeaturesAnalyser
+
+    scan = run_pipeline(
+        store,
+        Target(kind=TargetKind.WEBSITE, locator="https://shop.test/"),
+        [
+            _Evidence(
+                [
+                    (
+                        EvidenceKind.DOM,
+                        {
+                            "element": "structure",
+                            "page": "https://shop.test/",
+                            "buttons": ["Add to basket", "Add to basket"],
+                            "headings": [{"level": 1, "text": "All products"}],
+                            "iframes": [],
+                        },
+                    )
+                ]
+            ),
+            FeaturesAnalyser(),
+        ],
+    )
+    found = {f.title: f for f in store.get_findings(scan.id)}
+    assert found["Shopping cart"].confidence.rule_id == "feature.heuristic"
+    assert found["Product catalogue"].confidence.label.value == "likely"

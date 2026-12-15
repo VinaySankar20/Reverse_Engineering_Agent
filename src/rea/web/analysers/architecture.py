@@ -32,7 +32,7 @@ SERVER_LAYERS: list[tuple[str, str, frozenset[str]]] = [
     (
         "edge",
         "Edge / CDN / proxy",
-        frozenset({"CDN", "Reverse proxies", "Load balancers", "Security"}),
+        frozenset({"CDN", "Reverse proxies", "Load balancers"}),
     ),
     (
         "app",
@@ -86,6 +86,7 @@ CLIENT_CATEGORIES = frozenset(
         "Miscellaneous",
     }
 )
+SITE_RESPONSE_FIELDS = frozenset({"headers", "cookies"})
 # Front-to-back order of server-side components.
 CHAIN = ["edge", "server", "app", "runtime", "data"]
 MAX_EVIDENCE = 20
@@ -138,6 +139,14 @@ class ArchitectureAnalyser(Analyser):
         by_layer: dict[str, list[Finding]] = {}
         for t in techs:
             layer = layer_of(t.attributes.get("categories") or [])
+            # A CDN or host seen only through a script URL serves *those files*, not the
+            # site itself; it already appears as a third-party service. It belongs to the
+            # site's edge or hosting only if the site's own responses show it.
+            if layer in ("edge", "hosting") and not (
+                set(t.attributes.get("matched_by") or []) & SITE_RESPONSE_FIELDS
+                or t.attributes.get("implied_by")
+            ):
+                layer = None
             if layer:
                 by_layer.setdefault(layer, []).append(t)
 
@@ -187,6 +196,19 @@ class ArchitectureAnalyser(Analyser):
         for layer, title, _cats in SERVER_LAYERS:
             if by_layer.get(layer):
                 nodes[layer] = from_members(layer, title, by_layer[layer])
+
+        if not any(layer in nodes for layer in ("edge", "server", "app")):
+            nodes["server"] = component(
+                "server",
+                "Web server (product not revealed)",
+                [],
+                page_ids,
+                confidence(
+                    "observed.direct",
+                    "The site's server answered page requests, but its responses do not name "
+                    "the server software.",
+                ),
+            )
 
         first_party_eps = [e for e in endpoints if e.attributes.get("first_party")]
         api = None

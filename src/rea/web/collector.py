@@ -40,7 +40,7 @@ from rea.web.guard import EXTRACT_JS, FORM_GUARD_JS, JS_GLOBALS_JS, detect_block
 from rea.web.probes import SOURCEMAP_COMMENT, DefaultProbes, ProbeSet, TextProbe
 from rea.web.robots import MAX_CRAWL_DELAY, RobotsRules, parse_robots
 from rea.web.shapes import form_fields_shape, json_shape
-from rea.web.urls import normalise_page_url, origin_of, skip_reason
+from rea.web.urls import normalise_page_url, origin_of, page_key, skip_reason
 
 log = get_logger("web.collector")
 
@@ -237,7 +237,7 @@ class _CrawlSession:
             )
 
         queue: deque[str] = deque([start])
-        seen = {start}
+        seen = {page_key(start)}
         stop_reason: str | None = None
         while queue and len(self.pages) < int(self.s["max_pages"]):
             url = queue.popleft()
@@ -254,9 +254,9 @@ class _CrawlSession:
                 if not href:
                     continue
                 target = normalise_page_url(href)
-                if target in seen:
+                if page_key(target) in seen:
                     continue
-                seen.add(target)
+                seen.add(page_key(target))
                 reason = skip_reason(target, start)
                 if reason is None and "nofollow" in (link.get("rel") or "").lower():
                     reason = "rel=nofollow"

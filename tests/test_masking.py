@@ -209,3 +209,15 @@ def test_every_fake_secret_has_a_test_path() -> None:
     ]
     for name, secret in ALL_SECRETS.items():
         assert any(secret not in ctx(secret) for ctx in contexts), name
+
+
+def test_readable_slugs_are_not_tokens() -> None:
+    """Regression (books.toscrape.com): category slugs were masked as tokens."""
+    from rea.core.masking import looks_like_token
+
+    for slug in ["historical-fiction_4", "sequential-art_5", "womens-fiction_9-2024"]:
+        assert not looks_like_token(slug), slug
+        url = f"https://x.test/catalogue/category/books/{slug}/index.html"
+        assert mask_url(url) == url
+    for token in ["aB3dE6gH9jK2mN5pQ8xY7z", "f9c2e81b77d04a6aa3c5e1b2", "x7Kq-9vLm_2Rt8Wp4Zs6Ya"]:
+        assert looks_like_token(token), token

@@ -59,6 +59,9 @@ BACKEND_CATEGORIES = frozenset(
     }
 )
 MAX_EVIDENCE = 15
+# Evidence that comes from the site's own responses about itself. Anything else
+# (text inside scripts or HTML, script URLs, DOM, JS globals) is an indirect clue.
+DIRECT_FIELDS = frozenset({"headers", "cookies", "meta", "url"})
 MSG_UNSUPPORTED = (
     "have fingerprint checks rea never runs: DNS records and TLS certificate "
     "issuer (not collected), active probes (they would request URLs the site does "
@@ -472,6 +475,15 @@ class TechAnalyser(Analyser):
                 f"Matched {_short(details, 220)} (fingerprint confidence {combined}%).",
                 score,
             )
+            if is_backend(tech) and not kinds & DIRECT_FIELDS:
+                # A server-side claim needs direct evidence (headers, cookies, URLs, meta).
+                conf = confidence(
+                    "inferred.backend",
+                    f"Only indirect clues point to this server-side technology: "
+                    f"{_short(details, 160)}. The site's own headers, cookies and URLs do not "
+                    "show it, so it stays a guess.",
+                    score,
+                )
         evidence = list(dict.fromkeys(m.evidence_id for m in matches))[:MAX_EVIDENCE]
         return ctx.make_finding(
             FindingKind.TECHNOLOGY,

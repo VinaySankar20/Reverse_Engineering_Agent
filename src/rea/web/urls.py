@@ -73,6 +73,16 @@ def normalise_page_url(url: str) -> str:
     return urlunsplit((p.scheme.lower(), netloc.lower(), path, p.query, ""))
 
 
+_INDEX_PAGE = re.compile(r"/(?:index|default)\.(?:html?|php|aspx?)$", re.IGNORECASE)
+
+
+def page_key(url: str) -> str:
+    """Key used to avoid loading the same page twice: /dir/index.html counts as /dir/."""
+    p = urlsplit(normalise_page_url(url))
+    path = _INDEX_PAGE.sub("/", p.path)
+    return urlunsplit((p.scheme, p.netloc, path, p.query, ""))
+
+
 def skip_reason(url: str, start_url: str) -> str | None:
     """Why a link is not followed, or None if it may be followed."""
     p = urlsplit(url)

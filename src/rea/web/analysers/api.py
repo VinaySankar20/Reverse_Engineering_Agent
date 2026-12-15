@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from rea.core.analyser import Analyser, AnalyserResult, AnalysisContext, Stage, register
+from rea.core.masking import is_slug
 from rea.core.models import (
     Evidence,
     EvidenceKind,
@@ -50,7 +51,7 @@ def path_template(path: str) -> str:
             out.append("{date}")
         elif _HEX.fullmatch(seg):
             out.append("{hash}")
-        elif _TOKENISH.fullmatch(seg):
+        elif _TOKENISH.fullmatch(seg) and not is_slug(seg):
             out.append("{token}")
         else:
             out.append(seg)
