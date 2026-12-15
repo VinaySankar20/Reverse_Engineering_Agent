@@ -113,6 +113,8 @@ def test_headers() -> None:
     out = mask_headers(headers)
     assert not leaked_secrets(str(out))
     assert out["Cookie"] == "sid=[MASKED:cookie]; theme=[MASKED:cookie]"
+    assert out["Authorization"] == "Bearer [MASKED:token]"
+    assert mask_headers({"Authorization": FAKE_BEARER})["Authorization"] == "[MASKED:header]"
     assert out["Server"] == "nginx/1.25.3"
     assert out["Content-Type"] == "application/json"
     assert out["Access-Control-Allow-Origin"] == "*"
@@ -145,7 +147,7 @@ def test_sensitive_names() -> None:
         "otp",
     ]:
         assert is_sensitive_name(name), name
-    for name in ["page", "q", "lang", "monkey", "content-type", "id", "limit"]:
+    for name in ["page", "q", "lang", "monkey", "content-type", "id", "limit", "author"]:
         assert not is_sensitive_name(name), name
 
 

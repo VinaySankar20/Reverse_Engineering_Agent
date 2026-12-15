@@ -52,7 +52,7 @@ TYPE_VOCAB = frozenset(
 # Matched anywhere in a lower-cased name.
 _STRONG_NAME = re.compile(
     r"pass(word|wd|phrase)|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key"
-    r"|auth|session|sessid|csrf|xsrf|jwt|credential|signature|cookie|bearer"
+    r"|auth(?!or)|session|sessid|csrf|xsrf|jwt|credential|signature|cookie|bearer"
 )
 # Matched against whole name parts (split on _ - . space and camelCase).
 _WEAK_PARTS = frozenset(
@@ -153,7 +153,7 @@ _CARD = re.compile(r"(?<!\d)[2-6](?:[ -]?\d){12,18}(?!\d)")
 _PHONE = re.compile(r"(?<![\w+])\+\d{1,3}(?:[ .-]?\(?\d{1,4}\)?){2,5}(?!\w)")
 _KEY_VALUE = re.compile(
     r"(?i)(?P<key>[\w-]*(?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|apikey|access[_-]?key"
-    r"|auth|session|sessid|csrf|xsrf|jwt|credential|signature)[\w-]*)"
+    r"|auth(?!or)|session|sessid|csrf|xsrf|jwt|credential|signature)[\w-]*)"
     r"(?P<sep>[\"']?\s*[=:]\s*[\"']?)"
     r"(?P<value>[^\s\"'&;,<>]+)"
 )
@@ -323,6 +323,12 @@ def mask_header_value(name: str, value: str) -> str:
         return mask_cookie_header(value)
     if low == "set-cookie":
         return mask_set_cookie(value)
+    if low in ("authorization", "proxy-authorization"):
+        # Keep the scheme (Bearer, Basic ...): it shows how the API authenticates.
+        scheme = value.strip().split(" ", 1)[0]
+        if " " in value.strip() and re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{1,20}", scheme):
+            return f"{scheme} {mask('token')}"
+        return mask("header")
     if low in _URL_HEADERS:
         return mask_text(mask_url(value) if value.startswith(("http", "/")) else value)
     if is_sensitive_name(low):

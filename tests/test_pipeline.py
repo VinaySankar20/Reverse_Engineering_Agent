@@ -165,7 +165,13 @@ def test_cli_list(rea_home: Path) -> None:
     assert "completed" in result.output
 
 
-def test_cli_unbuilt_commands_say_so(rea_home: Path) -> None:
-    result = CliRunner().invoke(app, ["scan", "http://127.0.0.1:1/"])
+def test_cli_report_not_built_yet(rea_home: Path) -> None:
+    result = CliRunner().invoke(app, ["report", "scan_x"])
     assert result.exit_code == 2
-    assert "milestone 2" in result.output
+    assert "milestone 4" in result.output
+
+
+def test_cli_scan_rejects_bad_url(rea_home: Path) -> None:
+    result = CliRunner().invoke(app, ["scan", "example.com"])
+    assert result.exit_code == 2
+    assert "full http(s) URL" in result.output

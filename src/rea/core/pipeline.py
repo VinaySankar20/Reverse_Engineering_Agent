@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from rea.core.analyser import Analyser, AnalyserResult, AnalysisContext, StopScanError
+from rea.core.analyser import Analyser, AnalyserResult, AnalysisContext, Stage, StopScanError
 from rea.core.logs import get_logger
 from rea.core.models import Limitation, Scan, ScanStatus, Target, utcnow
 from rea.storage import FindingRejectedError, Store
@@ -61,6 +61,8 @@ def _persist(store: Store, scan: Scan, analyser: str, result: AnalyserResult) ->
             counts["rejected"] += 1
             log.warning("%s: %s", analyser, exc)
 
+    if result.scan_ext:
+        scan.ext[analyser] = result.scan_ext
     for lim in result.limitations:
         store.add_limitation(lim.model_copy(update={"scan_id": scan.id, "analyser": analyser}))
     return counts
@@ -94,7 +96,8 @@ def run_pipeline(
         except StopScanError as stop:
             log.warning("%s stopped the scan: %s", analyser.name, stop.reason)
             _persist(store, scan, analyser.name, stop.result)
-            status, stop_reason = ScanStatus.BLOCKED, stop.reason
+            status = ScanStatus.FAILED if stop.failed else ScanStatus.BLOCKED
+            stop_reason = stop.reason
             store.add_limitation(
                 Limitation(
                     scan_id=scan.id,
@@ -106,7 +109,10 @@ def run_pipeline(
             continue  # later analysers still read whatever evidence was collected
         except Exception as exc:  # an analyser bug must not lose the whole scan
             log.exception("analyser %s failed", analyser.name)
-            if status == ScanStatus.COMPLETED:
+            if analyser.stage == Stage.COLLECT:
+                status = ScanStatus.FAILED  # no evidence could be collected reliably
+                stop_reason = f"{analyser.name} failed: {exc}"
+            elif status == ScanStatus.COMPLETED:
                 status = ScanStatus.PARTIAL
             store.add_limitation(
                 Limitation(
@@ -121,7 +127,12 @@ def run_pipeline(
         log.info("%s stored %s", analyser.name, counts)
 
     scan = scan.model_copy(
-        update={"status": status, "stop_reason": stop_reason, "finished_at": utcnow()}
+        update={
+            "status": status,
+            "stop_reason": stop_reason,
+            "finished_at": utcnow(),
+            "ext": scan.ext,
+        }
     )
     store.update_scan(scan)
     log.info("scan %s finished: %s", scan.id, status.value)

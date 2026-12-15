@@ -38,3 +38,8 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+# Embedded JavaScript and HTML strings
+"src/rea/web/guard.py" = ["E501"]
+"tests/demo_site/*.py" = ["E501"]

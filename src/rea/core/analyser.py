@@ -47,15 +47,20 @@ class AnalyserResult:
     findings: list[Finding] = field(default_factory=list)
     relationships: list[Relationship] = field(default_factory=list)
     limitations: list[Limitation] = field(default_factory=list)
+    # Summary facts about the run (e.g. pages visited), saved under scan.ext[analyser name].
+    scan_ext: dict[str, Any] = field(default_factory=dict)
 
 
 class StopScanError(Exception):
     """Raised by a collector when the target blocks us. Partial results are kept."""
 
-    def __init__(self, reason: str, result: AnalyserResult | None = None) -> None:
+    def __init__(
+        self, reason: str, result: AnalyserResult | None = None, failed: bool = False
+    ) -> None:
         super().__init__(reason)
         self.reason = reason
         self.result = result or AnalyserResult()
+        self.failed = failed  # True: nothing usable collected (e.g. site unreachable)
 
 
 class AnalysisContext:

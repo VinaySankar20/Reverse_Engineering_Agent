@@ -64,6 +64,7 @@ class EvidenceKind(StrEnum):
     DOM = "dom"  # navigation, forms, page structure
     ROBOTS = "robots"
     SOURCEMAP_REF = "sourcemap_ref"  # a source map is linked; it was NOT downloaded
+    CONTENT_MATCH = "content_match"  # a pattern matched page/script text; only an excerpt is kept
     FILE = "file"  # reserved for later phases
     OTHER = "other"
 
