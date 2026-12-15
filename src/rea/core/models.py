@@ -203,3 +203,34 @@ class Limitation(_Model):
     topic: str = Field(min_length=1)
     detail: str = Field(min_length=1)
     analyser: str = "unknown"
+
+
+class Conversation(_Model):
+    """A chat with the agent about one scan (phase 2)."""
+
+    id: str = Field(default_factory=lambda: new_id("conv"))
+    scan_id: str
+    model: str
+    title: str | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+    summary: str | None = None  # condensed earlier turns, when the chat grows long
+    ext: dict[str, Any] = Field(default_factory=dict)
+
+
+class ConversationMessage(_Model):
+    """One stored message. Masked before storage like everything else.
+
+    The model's private reasoning ("thinking") is never stored.
+    """
+
+    id: str = Field(default_factory=lambda: new_id("msg"))
+    conversation_id: str
+    seq: int = 0
+    role: str  # system | user | assistant | tool
+    content: str = ""
+    tool_name: str | None = None
+    tool_calls: list[dict[str, Any]] = Field(default_factory=list)
+    scan_id: str | None = None  # the scan this turn was about (changes after a new scan)
+    created_at: datetime = Field(default_factory=utcnow)
+    ext: dict[str, Any] = Field(default_factory=dict)

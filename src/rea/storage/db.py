@@ -24,6 +24,8 @@ from rea.core.masking import mask_data, mask_text, mask_url
 from rea.core.models import (
     SCHEMA_VERSION,
     Confidence,
+    Conversation,
+    ConversationMessage,
     Evidence,
     EvidenceKind,
     Finding,
@@ -32,6 +34,9 @@ from rea.core.models import (
     Scan,
     Target,
 )
+
+# Version of the table layout. 1: phase 1 scans. 2: adds conversations and messages.
+DB_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -122,6 +127,33 @@ CREATE TABLE IF NOT EXISTS limitations (
 CREATE INDEX IF NOT EXISTS ix_evidence_scan ON evidence(scan_id, kind);
 CREATE INDEX IF NOT EXISTS ix_findings_scan ON findings(scan_id, kind);
 
+-- Phase 2: conversations with the agent. Added with CREATE IF NOT EXISTS, so an
+-- existing phase 1 database gains these tables the first time it is opened.
+CREATE TABLE IF NOT EXISTS conversations (
+    id         TEXT PRIMARY KEY,
+    scan_id    TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    model      TEXT NOT NULL,
+    title      TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    summary    TEXT,
+    ext        TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS messages (
+    id              TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    seq             INTEGER NOT NULL,
+    role            TEXT NOT NULL CHECK (role IN ('system', 'user', 'assistant', 'tool')),
+    content         TEXT NOT NULL,
+    tool_name       TEXT,
+    tool_calls      TEXT NOT NULL DEFAULT '[]',
+    scan_id         TEXT,
+    created_at      TEXT NOT NULL,
+    ext             TEXT NOT NULL DEFAULT '{}',
+    UNIQUE (conversation_id, seq)
+);
+CREATE INDEX IF NOT EXISTS ix_conversations_scan ON conversations(scan_id, updated_at);
+
 -- Evidence must come from the same scan as the finding that cites it.
 CREATE TRIGGER IF NOT EXISTS trg_finding_evidence_same_scan
 BEFORE INSERT ON finding_evidence
@@ -171,6 +203,11 @@ class Store:
         self.conn.executescript(_SCHEMA)
         self.conn.execute(
             "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,)
+        )
+        self.conn.execute(
+            "INSERT INTO meta(key, value) VALUES ('db_version', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (str(DB_VERSION),),
         )
         self.conn.commit()
 
@@ -439,6 +476,128 @@ class Store:
             "SELECT * FROM limitations WHERE scan_id = ? ORDER BY rowid", (scan_id,)
         ).fetchall()
         return [Limitation(**dict(r)) for r in rows]
+
+    # -- conversations (phase 2) -------------------------------------------
+
+    def create_conversation(self, conv: Conversation) -> Conversation:
+        safe = conv.model_copy(
+            update={
+                "title": mask_text(conv.title) if conv.title else None,
+                "summary": mask_text(conv.summary) if conv.summary else None,
+                "ext": mask_data(conv.ext),
+            }
+        )
+        with self._tx() as c:
+            c.execute(
+                "INSERT INTO conversations VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    safe.id,
+                    safe.scan_id,
+                    safe.model,
+                    safe.title,
+                    _ts(safe.created_at),
+                    _ts(safe.updated_at),
+                    safe.summary,
+                    _dump(safe.ext),
+                ),
+            )
+        return safe
+
+    def update_conversation(self, conv: Conversation) -> Conversation:
+        safe = conv.model_copy(
+            update={
+                "title": mask_text(conv.title) if conv.title else None,
+                "summary": mask_text(conv.summary) if conv.summary else None,
+                "ext": mask_data(conv.ext),
+            }
+        )
+        with self._tx() as c:
+            c.execute(
+                "UPDATE conversations SET scan_id = ?, model = ?, title = ?, updated_at = ?,"
+                " summary = ?, ext = ? WHERE id = ?",
+                (
+                    safe.scan_id,
+                    safe.model,
+                    safe.title,
+                    _ts(safe.updated_at),
+                    safe.summary,
+                    _dump(safe.ext),
+                    safe.id,
+                ),
+            )
+        return safe
+
+    def get_conversation(self, conversation_id: str) -> Conversation | None:
+        row = self.conn.execute(
+            "SELECT * FROM conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["ext"] = json.loads(d["ext"])
+        return Conversation(**d)
+
+    def list_conversations(self, scan_id: str | None = None) -> list[Conversation]:
+        sql = "SELECT * FROM conversations"
+        args: list[Any] = []
+        if scan_id:
+            sql += " WHERE scan_id = ?"
+            args.append(scan_id)
+        rows = self.conn.execute(sql + " ORDER BY updated_at DESC", args).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["ext"] = json.loads(d["ext"])
+            out.append(Conversation(**d))
+        return out
+
+    def add_message(self, msg: ConversationMessage) -> ConversationMessage:
+        """Store one message, masked, with the next sequence number."""
+        with self._tx() as c:
+            seq = c.execute(
+                "SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE conversation_id = ?",
+                (msg.conversation_id,),
+            ).fetchone()[0]
+            safe = msg.model_copy(
+                update={
+                    "seq": seq,
+                    "content": mask_text(msg.content),
+                    "tool_calls": mask_data(msg.tool_calls),
+                    "ext": mask_data(msg.ext),
+                }
+            )
+            c.execute(
+                "INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    safe.id,
+                    safe.conversation_id,
+                    safe.seq,
+                    safe.role,
+                    safe.content,
+                    safe.tool_name,
+                    _dump(safe.tool_calls),
+                    safe.scan_id,
+                    _ts(safe.created_at),
+                    _dump(safe.ext),
+                ),
+            )
+            c.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (_ts(safe.created_at), safe.conversation_id),
+            )
+        return safe
+
+    def get_messages(self, conversation_id: str) -> list[ConversationMessage]:
+        rows = self.conn.execute(
+            "SELECT * FROM messages WHERE conversation_id = ? ORDER BY seq", (conversation_id,)
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["tool_calls"] = json.loads(d["tool_calls"])
+            d["ext"] = json.loads(d["ext"])
+            out.append(ConversationMessage(**d))
+        return out
 
     # -- helpers -----------------------------------------------------------
 

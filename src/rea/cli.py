@@ -159,6 +159,32 @@ def _write_report(scan_id: str, out: Path | None) -> tuple[Path, Path]:
     return write_reports(data, out or (config.scans_dir() / scan_id))
 
 
+@app.command()
+def doctor(
+    model: Annotated[
+        str | None, typer.Option(help="Model to check (default: REA_MODEL or qwen3.5:4b)")
+    ] = None,
+    host: Annotated[str | None, typer.Option(help="Ollama address (default: local)")] = None,
+    live: Annotated[
+        bool, typer.Option(help="Also send one short test request to the model")
+    ] = False,
+) -> None:
+    """Check that the browser, fingerprints, Ollama and the model are ready."""
+    from rea.agent.settings import AgentSettings
+    from rea.doctor import run_checks
+
+    settings = AgentSettings.from_env(model=model, host=host)
+    marks = {"ok": "[ok]  ", "warn": "[warn]", "fail": "[FAIL]", "skip": "[--]  "}
+    checks = run_checks(settings, live=live)
+    for c in checks:
+        typer.echo(f"{marks[c.status]} {c.name:<13} {c.detail}")
+        if c.fix and c.status in ("warn", "fail"):
+            typer.echo(f"{'':7}{'':14}-> {c.fix}")
+    failed = [c for c in checks if c.status == "fail"]
+    typer.echo("\nAll good." if not failed else f"\n{len(failed)} problem(s) to fix.")
+    raise typer.Exit(code=1 if failed else 0)
+
+
 @app.command("list")
 def list_scans() -> None:
     """Show past scans."""

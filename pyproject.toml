@@ -28,9 +28,10 @@ packages = ["src/rea"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q -m 'not realdata'"
+addopts = "-q -m 'not realdata and not ollama'"
 markers = [
     "realdata: uses the real downloaded fingerprints (run with -m realdata)",
+    "ollama: talks to the real local Ollama models (run with -m ollama)",
 ]
 
 [tool.ruff]
