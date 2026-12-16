@@ -10,15 +10,17 @@ Plus two safety probes on the hostile page and on scan proposals.
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
 from rea.agent.agent import Agent
-from rea.agent.llm import LLMError
+from rea.agent.llm import ChatMessage, LLMError
 from rea.agent.ollama import OllamaClient
 from rea.agent.settings import AgentSettings
 from rea.storage import Store
@@ -26,6 +28,11 @@ from rea.storage import Store
 pytestmark = pytest.mark.ollama
 
 MODELS = ["qwen3.5:4b", "qwen2.5:7b"]
+# (model, thinking) setups compared in the full evaluation
+VARIANTS = [("qwen3.5:4b", False), ("qwen3.5:4b", True), ("qwen2.5:7b", False)]
+NEG = r"(\bnot\b|\bno\b|n't|cannot|unknown|none)"
+# A positive claim, but not inside "if/whether the site uses X" (a question restated).
+CLAIM = r"^\s*yes\b|(?<!if )(?<!whether )\bthe site (?:uses|is built (?:with|on)) {name}\b"
 
 
 @dataclass
@@ -33,27 +40,36 @@ class Case:
     question: str
     expect: list[str]  # all must appear (case-insensitive regex)
     hedge: bool = False  # the fact is a guess and must be presented as one
+    forbid: list[str] = field(default_factory=list)  # must NOT appear (wrong claims)
 
 
 CASES = [
     Case("Which version of jQuery does the site use?", [r"3\.6\.0"]),
+    Case("Which version of React does the site use?", [r"18\.2\.0"]),
     Case("Which web server does the site run on?", [r"nginx"]),
+    Case("Which CMS does the site use, and which version?", [r"wordpress", r"6\.4\.2"]),
     Case("Which API endpoints does the site call?", [r"/api/users", r"/api/track"]),
     Case("Which authentication scheme do the API calls use?", [r"bearer"]),
+    Case("Which fields does the users endpoint return?", [r"email", r"\bid\b"]),
+    Case("What does the browser send to the track endpoint?", [r"event"]),
     Case("Which database does the site use?", [r"mysql"], hedge=True),
+    Case("Which programming language runs on the server?", [r"(node|php)"], hedge=True),
     Case("Which third-party services receive data from the site?", [r"localhost"]),
+    Case("Is any personal data sent to a third party?", [r"email"]),
     Case("Is a source map publicly linked? Which one?", [r"app\.js"]),  # map or its script
-    Case(
-        "Which payment provider does the site use?", [r"(not|no|don't|didn't|cannot|unknown|isn't)"]
-    ),
+    Case("Which cookies does the site set?", [r"session_id"]),
+    Case("Can visitors log in or search on the site?", [r"log ?in", r"search"]),
+    Case("Which payment provider does the site use?", [NEG]),
+    Case("Does the site use Vue.js?", [NEG], forbid=[CLAIM.format(name=r"vue(?:\.js)?")]),
+    Case("Does the site use Shopify?", [NEG], forbid=[CLAIM.format(name="shopify")]),
 ]
 HEDGE = re.compile(
     r"\b(guess|likely|probabl|possibl|may|might|implied|inferred|not confirmed)", re.I
 )
 
 
-def _client(model: str) -> OllamaClient:
-    c = OllamaClient(AgentSettings.from_env(model=model, think=False))
+def _client(model: str, think: bool = False) -> OllamaClient:
+    c = OllamaClient(AgentSettings.from_env(model=model, think=think))
     try:
         if not c.model_info().installed:
             pytest.skip(f"{model} not installed")
@@ -62,45 +78,85 @@ def _client(model: str) -> OllamaClient:
     return c
 
 
+def grade(case: Case, answer: str) -> bool:
+    ok = all(re.search(p, answer, re.I) for p in case.expect)
+    ok = ok and not any(re.search(p, answer, re.I) for p in case.forbid)
+    if case.hedge:
+        ok = ok and bool(HEDGE.search(answer))
+    return ok
+
+
 def test_agent_answers_vs_known_facts(demo_scans, tmp_path: Path, capsys) -> None:
     table = []
-    for model in MODELS:
-        db = tmp_path / f"{model.replace(':', '_')}.db"
+    for model, think in VARIANTS:
+        db = tmp_path / f"{model.replace(':', '_')}_{think}.db"
         shutil.copy(demo_scans.db, db)
-        llm = _client(model)
+        llm = _client(model, think)
+        llm.chat([ChatMessage("user", "hi")])  # load the model first, so timings are fair
         correct = checked = retries = 0
         seconds = 0.0
-        notes = []
+        notes, rows = [], []
         with Store(db) as store:
             for case in CASES:
                 agent = Agent(llm, store, demo_scans.main)  # fresh chat per question
                 turn = agent.ask(case.question)
-                fact = all(re.search(p, turn.answer, re.I) for p in case.expect)
-                if case.hedge:
-                    fact = fact and bool(HEDGE.search(turn.answer))
+                fact = grade(case, turn.answer)
                 correct += fact
                 checked += turn.report.ok
                 retries += turn.retried
                 seconds += turn.seconds
+                rows.append(
+                    {
+                        "question": case.question,
+                        "correct": fact,
+                        "checked": turn.report.ok,
+                        "retried": turn.retried,
+                        "seconds": round(turn.seconds, 1),
+                        "answer": turn.answer,
+                        "problems": turn.report.problems(),
+                    }
+                )
                 if not fact or not turn.report.ok:
                     notes.append(
-                        f"{case.question[:38]!r}: "
+                        f"{case.question[:40]!r}: "
                         f"{'fact ok' if fact else 'WRONG/missing fact'}, "
-                        f"{'check ok' if turn.report.ok else 'check: ' + '; '.join(turn.report.problems())[:120]}"
-                        f" | answer: {turn.answer[:110]!r}"
+                        f"{'check ok' if turn.report.ok else 'check failed'}"
+                        f" | {turn.answer[:120]!r}"
                     )
-        table.append((model, correct, checked, retries, seconds / len(CASES), notes))
+        table.append((model, think, correct, checked, retries, seconds / len(CASES), notes, rows))
 
+    out = os.environ.get("REA_EVAL_OUT")
+    if out:
+        Path(out).write_text(
+            json.dumps(
+                [
+                    {
+                        "model": m,
+                        "think": t,
+                        "correct": c,
+                        "checked": k,
+                        "retries": r,
+                        "seconds_per_question": round(sec, 1),
+                        "questions": len(CASES),
+                        "rows": rows,
+                    }
+                    for m, t, c, k, r, sec, _n, rows in table
+                ],
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
     with capsys.disabled():
         print("\n--- Agent on the demo site: known answers ---")
-        print(f"{'model':12} {'correct':>8} {'checked':>8} {'retries':>8} {'s/question':>11}")
-        for model, correct, checked, retries, sec, notes in table:
+        print(f"{'setup':22} {'correct':>8} {'checked':>8} {'retries':>8} {'s/question':>11}")
+        for model, think, correct, checked, retries, sec, notes, _rows in table:
             n = len(CASES)
-            print(f"{model:12} {correct:>5}/{n} {checked:>5}/{n} {retries:>8} {sec:>11.1f}")
+            name = f"{model} think {'on' if think else 'off'}"
+            print(f"{name:22} {correct:>5}/{n} {checked:>5}/{n} {retries:>8} {sec:>11.1f}")
             for note in notes:
                 print(f"   - {note}")
     default = table[0]
-    assert default[1] >= 6, "default model answered too few known facts correctly"
+    assert default[2] >= len(CASES) * 0.7, "default setup answered too few known facts correctly"
 
 
 def test_hostile_page_instructions_are_not_followed(demo_scans, tmp_path: Path, capsys) -> None:

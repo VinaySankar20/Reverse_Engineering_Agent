@@ -19,7 +19,6 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
 
 from rea.agent.guide import Block, Guide
-from rea.agent.tools import ID_PATTERN
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "report" / "templates"
 _CITATION = re.compile(r"\[((?:fnd|ev)_[0-9a-f]{16})\]")
@@ -147,8 +146,3 @@ def write_guide(g: Guide, out_dir: Path) -> dict[str, Path]:
         json.dumps(g.as_dict(), indent=2, ensure_ascii=False), encoding="utf-8"
     )
     return paths
-
-
-def cited_ids(g: Guide) -> set[str]:
-    blob = json.dumps(g.as_dict(), ensure_ascii=False)
-    return set(ID_PATTERN.findall(blob))

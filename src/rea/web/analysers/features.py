@@ -80,7 +80,7 @@ def classify_form(d: dict[str, Any]) -> list[tuple[str, str]]:
 @register
 class FeaturesAnalyser(Analyser):
     name = "web.features"
-    version = "0.1.0"
+    version = "0.2.0"  # behaviour changed after the first public-site scan
     stage = Stage.ANALYSE
     target_kinds = frozenset({TargetKind.WEBSITE})
 

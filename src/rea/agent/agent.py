@@ -301,8 +301,14 @@ class Agent:
 
             answer = msg.content.strip()
             report = check_answer(
-                answer, self.tools.seen_ids, self.tools.exists, self.tools.label_of
+                answer,
+                self.tools.seen_ids,
+                self.tools.exists,
+                self.tools.label_of,
+                self.tools.title_of,
             )
+            if turn.proposal is not None:
+                report.uncited = False  # a message about a proposal states no scan facts
             if report.ok or turn.retried:
                 turn.answer, turn.report = answer, report
                 if not report.ok:

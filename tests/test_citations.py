@@ -107,3 +107,58 @@ def test_long_answer_mixing_unknown_with_claims_needs_citations(tools: ScanTools
         "gather data, and authentication is unknown but likely uses sessions."
     )
     assert check(tools, answer).uncited
+
+
+def test_markdown_link_citation_is_accepted(tools: ScanTools) -> None:
+    """Regression (live evaluation): '[confirmed](fnd_...)' was flagged as a fake citation."""
+    tools.run("list_findings", {"query": "wordpress"})
+    wp = ids(tools, "WordPress")
+    assert check(tools, f"It uses WordPress 6.4.2. This was [confirmed]({wp}) by the scan.").ok
+
+
+def test_negative_statement_citing_guesses_is_not_a_guess_as_fact(tools: ScanTools) -> None:
+    """Regression: listing all technologies (some are guesses) to say Vue.js was NOT found."""
+    tools.run("list_findings", {"kind": "technology"})
+    cited = ", ".join(ids(tools, t) for t in ("jQuery", "MySQL", "PHP"))
+    answer = (
+        f"The scan did not find any findings for Vue.js among the detected technologies [{cited}]."
+    )
+    assert check(tools, answer).ok
+
+
+def test_citation_after_the_full_stop_belongs_to_the_hedged_sentence(tools: ScanTools) -> None:
+    tools.run("list_findings", {"label": "guess"})
+    mysql = ids(tools, "MySQL")
+    answer = (
+        f"The site might use MySQL as a data store, but this is only a guess. "
+        f"[{mysql}] It cannot be confirmed from outside."
+    )
+    assert check(tools, answer).ok
+    # ...but a plain claim right after the citation is still checked on its own.
+    assert not check(tools, f"Nginx serves pages. [{mysql}] The database is MySQL [{mysql}].").ok
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "I don't know what is sent. The scan did not see any calls to it [fnd_...].",
+        "I don't know if the site uses Shopify [list_findings].",
+        "I don't know [scan_a5c8af46fa7648df].",
+    ],
+)
+def test_placeholders_and_tool_names_are_still_fake_citations(tools: ScanTools, answer) -> None:
+    assert check(tools, answer).malformed
+
+
+def test_guess_hedged_in_the_next_sentence_by_name(tools: ScanTools) -> None:
+    """Regression (real chat): '...and PHP [fnd_x]. The PHP detection is a guess.'"""
+    from rea.agent.citations import check_answer
+
+    tools.run("list_findings", {"kind": "technology"})
+    jq, php = ids(tools, "jQuery"), ids(tools, "PHP")
+    good = f"It uses jQuery 3.6.0 [{jq}] and PHP [{php}]. The PHP detection is a guess."
+    r = check_answer(good, tools.seen_ids, tools.exists, tools.label_of, tools.title_of)
+    assert r.ok, r.problems()
+    # The next sentence must name the guess: a hedge about something else does not count.
+    bad = f"It uses jQuery 3.6.0 [{jq}] and PHP [{php}]. The server version may vary."
+    assert not check_answer(bad, tools.seen_ids, tools.exists, tools.label_of, tools.title_of).ok

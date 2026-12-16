@@ -123,7 +123,7 @@ def _evidence(findings: list[Finding]) -> list[str]:
 @register
 class ArchitectureAnalyser(Analyser):
     name = "web.architecture"
-    version = "0.1.0"
+    version = "0.2.0"  # behaviour changed after the first public-site scan
     stage = Stage.SUMMARISE
     target_kinds = frozenset({TargetKind.WEBSITE})
 

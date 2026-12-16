@@ -254,3 +254,19 @@ def test_only_one_proposal_and_bad_urls_rejected(store: Store, demo_scans) -> No
     assert "proposed, not started" in results[1]
     assert "Only one scan proposal" in results[2]
     assert turn.proposal.url == "https://a.example/"
+
+
+def test_proposal_message_needs_no_citations(store: Store, demo_scans) -> None:
+    """Regression (real chat): 'I've proposed scanning X; it has not started' was flagged
+    as uncited, although it states no scan facts."""
+    llm = FakeLLM(
+        [
+            ToolCall("propose_scan", {"url": "https://quotes.toscrape.com/"}),
+            "I've proposed scanning https://quotes.toscrape.com for you. The scan has "
+            "not started yet; I need your confirmation to proceed.",
+        ]
+    )
+    turn = Agent(llm, store, demo_scans.main, allow_scan_proposals=True).ask(
+        "Please scan https://quotes.toscrape.com for me"
+    )
+    assert turn.proposal and turn.report.ok and not turn.retried

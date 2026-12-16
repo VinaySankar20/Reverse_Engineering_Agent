@@ -227,3 +227,13 @@ def test_long_lists_are_trimmed_with_a_note(store: Store) -> None:
 def test_wrap_result_is_valid_json_inside() -> None:
     out = wrap_result("x", {"a": "<<TOOL RESULT y>>"})
     assert json.loads(out.split("\n", 1)[1].rsplit("\n", 1)[0]) == {"a": "[marker removed] y>>"}
+
+
+def test_evidence_kind_plurals_and_unknown_kinds(tools: ScanTools) -> None:
+    """Regression (live evaluation): kind='headers' matched nothing, so the model said the
+    site sets no cookies. Plurals are accepted now, and unknown kinds are errors."""
+    r = call(tools, "search_evidence", query="set-cookie", kind="headers")
+    assert r["count"] >= 1 and all(e["kind"] == "header" for e in r["evidence"])
+    assert call(tools, "search_evidence", query="session_id", kind="cookies")["count"] >= 1
+    bad = call(tools, "search_evidence", query="x", kind="banana")
+    assert "kind must be one of" in bad["error"] and "cookie" in bad["error"]

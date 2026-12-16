@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rea"
-version = "0.1.0"
-description = "Reverse Engineering Agent, phase 1: passive website collector and evidence-based report"
+version = "0.2.0"
+description = "Reverse Engineering Agent: passive website analysis with evidence, and a local AI agent that answers with citations"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"

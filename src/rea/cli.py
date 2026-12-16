@@ -1,4 +1,4 @@
-"""Command line: rea setup | scan | report | list."""
+"""Command line: rea setup | scan | report | list | doctor | ask | chat | chats | guide."""
 
 from __future__ import annotations
 
@@ -18,7 +18,8 @@ from rea.storage import Store
 app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="Reverse Engineering Agent (phase 1): passive website analysis with evidence.",
+    help="Reverse Engineering Agent: passive website analysis with evidence, and a local AI "
+    "agent that answers questions about scans with citations.",
 )
 
 
@@ -124,12 +125,16 @@ def scan(
 
 @app.command()
 def report(
-    scan_id: Annotated[str, typer.Argument(help="Scan id from `rea list`")],
+    scan_id: Annotated[str, typer.Argument(help="Scan id from `rea list`, or 'latest'")],
     out: Annotated[Path | None, typer.Option(help="Folder for the report files")] = None,
 ) -> None:
     """Rebuild the HTML and JSON report from saved scan data."""
+    from rea.agent.console import resolve_scan_id
     from rea.report import ScanNotFoundError
 
+    if scan_id == "latest":
+        with Store(config.db_path()) as store:
+            scan_id = resolve_scan_id(store, scan_id) or scan_id
     try:
         html_path, json_path = _write_report(scan_id, out)
     except ScanNotFoundError:

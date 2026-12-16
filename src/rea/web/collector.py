@@ -746,7 +746,7 @@ class _CrawlSession:
 @register
 class WebCollector(Analyser):
     name = "web.collector"
-    version = "0.1.0"
+    version = "0.2.0"  # behaviour changed after the first public-site scan
     stage = Stage.COLLECT
     target_kinds = frozenset({TargetKind.WEBSITE})
 

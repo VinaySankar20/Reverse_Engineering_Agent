@@ -96,7 +96,7 @@ def _merged_shape(shapes: list[Any]) -> Any:
 @register
 class ApiAnalyser(Analyser):
     name = "web.api"
-    version = "0.1.0"
+    version = "0.2.0"  # behaviour changed after the first public-site scan
     stage = Stage.ANALYSE
     target_kinds = frozenset({TargetKind.WEBSITE})
 
@@ -248,7 +248,7 @@ class ApiAnalyser(Analyser):
 @register
 class SourceMapAnalyser(Analyser):
     name = "web.sourcemaps"
-    version = "0.1.0"
+    version = "0.2.0"  # behaviour changed after the first public-site scan
     stage = Stage.ANALYSE
     target_kinds = frozenset({TargetKind.WEBSITE})
 

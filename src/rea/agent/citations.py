@@ -31,6 +31,12 @@ NO_ANSWER = re.compile(
     r"was not (?:seen|found|collected)|unknown)\b",
     re.IGNORECASE,
 )
+# A sentence that says something was NOT found does not assert the guesses it cites.
+NEGATIVE = re.compile(
+    r"\b(?:did not|didn't|does not|doesn't|no|not|none|without)\b"
+    r"[^.]{0,40}\b(?:find|found|see|seen|show|use|uses|evidence|findings?)\b",
+    re.IGNORECASE,
+)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 # Something in square brackets that looks like a citation but is not a real id:
 # "[0]", "[1, 2]", "[googleapis.com]", "[source]". Bracketed phrases with spaces are prose.
@@ -96,8 +102,10 @@ def check_answer(
     seen_ids: set[str],
     exists: Callable[[str], bool],
     label_of: Callable[[str], str | None],
+    title_of: Callable[[str], str | None] | None = None,
 ) -> CitationReport:
-    """exists(id): is the id in this scan. label_of(id): confidence label of a finding id."""
+    """exists(id): is the id in this scan. label_of(id): confidence label of a finding id.
+    title_of(id), if given, lets a following sentence hedge a guess by name."""
     report = CitationReport()
     report.cited = list(dict.fromkeys(ID_PATTERN.findall(answer)))
     for cid in report.cited:
@@ -111,6 +119,8 @@ def check_answer(
     text = answer.strip()
     for m in _BRACKETED.finditer(text):
         inner = m.group(1).strip()
+        if text[m.end() : m.end() + 1] == "(":
+            continue  # Markdown link text, e.g. "[confirmed](fnd_...)": the id is in the link
         if not ID_PATTERN.fullmatch(inner) and _CITATION_LIKE.match(inner):
             report.malformed.append(m.group(0))
     report.malformed = list(dict.fromkeys(report.malformed))
@@ -118,13 +128,28 @@ def check_answer(
     if not report.cited and len(text) > 60 and not honest_short:
         report.uncited = True
 
-    for sentence in _SENTENCE.split(text):
+    sentences = [s for s in _SENTENCE.split(text) if s.strip()]
+    for i, sentence in enumerate(sentences):
         guess_ids = [
-            i
-            for i in ID_PATTERN.findall(sentence)
-            if i.startswith("fnd_") and label_of(i) == "guess"
+            g
+            for g in ID_PATTERN.findall(sentence)
+            if g.startswith("fnd_") and label_of(g) == "guess"
         ]
-        if guess_ids and not HEDGES.search(sentence):
+        if not guess_ids:
+            continue
+        hedged = bool(
+            HEDGES.search(sentence) or NO_ANSWER.search(sentence) or NEGATIVE.search(sentence)
+        )
+        # A citation placed after the full stop belongs to the sentence before it.
+        if not hedged and sentence.lstrip().startswith("[") and i > 0:
+            hedged = bool(HEDGES.search(sentences[i - 1]))
+        # "...and PHP [fnd_x]. The PHP detection is a guess." hedges it in the next sentence.
+        if not hedged and title_of and i + 1 < len(sentences):
+            nxt = sentences[i + 1]
+            hedged = bool(HEDGES.search(nxt)) and all(
+                (t := title_of(g)) and t.lower() in nxt.lower() for g in guess_ids
+            )
+        if not hedged:
             report.unhedged_guesses.append(sentence.strip()[:200])
     return report
 

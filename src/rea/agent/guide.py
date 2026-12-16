@@ -484,7 +484,7 @@ def write_passage(llm: LLMClient, tools: ScanTools, p: Passage) -> Block:
 
 
 def _check(text: str, tools: ScanTools, suggestion: bool) -> CitationReport:
-    report = check_answer(text, tools.seen_ids, tools.exists, tools.label_of)
+    report = check_answer(text, tools.seen_ids, tools.exists, tools.label_of, tools.title_of)
     if suggestion:
         report.uncited = False  # recommendations need not cite, but must not invent ids
     return report

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from rea.agent.llm import ToolSpec
-from rea.core.models import FindingKind
+from rea.core.models import EvidenceKind, FindingKind
 from rea.report.builder import build_report_data
 from rea.storage import Store
 
@@ -30,6 +30,7 @@ MAX_TEXT = 300  # longest single text value shown to the model
 ID_PATTERN = re.compile(r"\b(?:fnd|ev|rel)_[0-9a-f]{16}\b")
 
 KINDS = [k.value for k in FindingKind]
+EVIDENCE_KINDS = [k.value for k in EvidenceKind]
 LABELS = ["confirmed", "likely", "guess"]
 
 RESULT_START = (
@@ -41,6 +42,18 @@ _MARKERS = re.compile(r"<<\s*(?:END\s+)?TOOL\s+RESULT", re.IGNORECASE)
 
 class ToolArgumentError(ValueError):
     pass
+
+
+def normalise_evidence_kind(kind: str | None) -> str | None:
+    """Accept 'headers' for 'header' and similar. An unknown kind is an error, never a
+    silent empty result (a model once concluded "no cookies" from such a result)."""
+    if not kind:
+        return None
+    k = kind.strip().lower().replace("-", "_").replace(" ", "_")
+    for candidate in (k, k[:-1] if k.endswith("s") else k, k.rstrip("es")):
+        if candidate in EVIDENCE_KINDS:
+            return candidate
+    raise ToolArgumentError(f"kind must be one of {', '.join(EVIDENCE_KINDS)}")
 
 
 @dataclass
@@ -122,6 +135,10 @@ class ScanTools:
         if any_id.startswith("rel_"):
             return any(r["id"] == any_id for r in self.data["relationships"])
         return self.finding(any_id) is not None or self.evidence(any_id) is not None
+
+    def title_of(self, fid: str) -> str | None:
+        f = self.finding(fid)
+        return f["title"] if f else None
 
     def label_of(self, fid: str) -> str | None:
         f = self.finding(fid)
@@ -253,6 +270,7 @@ class ScanTools:
     def search_evidence(
         self, query: str, kind: str | None = None, limit: int = 10
     ) -> dict[str, Any]:
+        kind = normalise_evidence_kind(kind)
         if not query or not query.strip():
             raise ToolArgumentError("query must not be empty")
         q = query.lower()
@@ -445,7 +463,11 @@ class ScanTools:
                         "structure) for a keyword.",
                         o
                         | {
-                            "properties": {"query": s, "kind": s, "limit": {"type": "integer"}},
+                            "properties": {
+                                "query": s,
+                                "kind": s | {"enum": EVIDENCE_KINDS},
+                                "limit": {"type": "integer"},
+                            },
                             "required": ["query"],
                         },
                     ),
