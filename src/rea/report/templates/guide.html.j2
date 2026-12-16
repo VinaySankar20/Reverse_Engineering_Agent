@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+{# Same safety as the report: no scripts, no outside resources. Only links to report.html. #}
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rebuild guide: {{ g.target }}</title>
+<style>
+  body { font: 15px/1.55 "Segoe UI", Arial, sans-serif; color: #1d1d1f; margin: 0; background: #fafafa; }
+  header { background: #fff; border-bottom: 1px solid #ddd; padding: 18px 28px; }
+  header h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { color: #5b5b60; font-size: 13px; }
+  main { max-width: 1060px; margin: 0 auto; padding: 8px 28px 60px; }
+  nav { margin: 14px 0; font-size: 14px; }
+  nav a { color: #2457a6; margin-right: 14px; text-decoration: none; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 16px 22px; margin: 16px 0; }
+  h2 { margin: 0 0 4px; font-size: 19px; }
+  h3 { margin: 16px 0 6px; font-size: 15px; }
+  .intro { color: #5b5b60; margin: 0 0 10px; }
+  .notice { background: #f4f7fc; border-left: 4px solid #2457a6; padding: 8px 12px; font-size: 13px; margin: 12px 0; }
+  .ai { border-left: 4px solid #7a5af8; background: #f7f5ff; padding: 6px 12px; margin: 10px 0; border-radius: 4px; }
+  .ai.suggestion { border-left-color: #a26b00; background: #fdf8ec; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 1px 6px; border-radius: 4px; background: #ebe6ff; color: #4b33b5; }
+  .suggestion .tag { background: #fbecc9; color: #7a5000; }
+  .warning { background: #fdecea; border-left: 4px solid #c0392b; padding: 8px 12px; margin: 10px 0; font-size: 14px; }
+  .note { background: #f3f3f3; border-left: 4px solid #999; padding: 8px 12px; margin: 10px 0; font-size: 14px; font-style: italic; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 6px 0 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { font-size: 12px; color: #5b5b60; text-transform: uppercase; }
+  a.cite { font-family: Consolas, monospace; font-size: 12px; color: #2457a6; text-decoration: none; }
+  ul { margin: 4px 0; padding-left: 22px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rebuild guide: <code>{{ g.target }}</code></h1>
+  <div class="sub">Scan <code>{{ g.scan_id }}</code> · {{ g.generator }} · model {{ g.model or "none (facts only)" }} · {{ g.generated_at[:19].replace("T", " ") }} UTC</div>
+</header>
+<main>
+  <div class="notice">{{ g.notice }} Citations link to <code>report.html</code> in the same folder.</div>
+  {% if g.stats.ai_passages %}<div class="sub">AI passages: {{ g.stats.ai_passages }} · passed the evidence check: {{ g.stats.passed }} · rewritten once: {{ g.stats.retried }} · flagged: {{ g.stats.failed }}</div>{% endif %}
+  <nav>{% for s in g.sections %}<a href="#{{ s.key }}">{{ s.title }}</a>{% endfor %}</nav>
+  {% for s in g.sections %}
+  <section id="{{ s.key }}">
+    <h2>{{ s.title }}</h2>
+    <p class="intro">{{ s.intro }}</p>
+    {% for b in s.blocks %}
+      {% if b.ai %}
+      <div class="ai{% if b.suggestion %} suggestion{% endif %}">
+        <span class="tag">{% if b.suggestion %}Suggestion, not a finding · AI-written{% else %}AI-written{% endif %}</span>{% if b.retried %} <span class="sub">(rewritten once after the evidence check)</span>{% endif %}
+        {% if b.title %}<h3>{{ b.title }}</h3>{% endif %}
+        {{ b.content|rich }}
+      </div>
+      {% elif b.kind == "warning" %}<div class="warning"><strong>Warning:</strong> {{ b.content }}</div>
+      {% elif b.kind == "note" %}<div class="note">{{ b.content }}</div>
+      {% elif b.kind == "list" %}
+        {% if b.title %}<h3>{{ b.title }}</h3>{% endif %}
+        <ul>{% for item in b.content %}<li>{{ item|rich }}</li>{% endfor %}</ul>
+      {% elif b.kind == "table" %}
+        {% if b.title %}<h3>{{ b.title|rich }}</h3>{% endif %}
+        <table>
+          <tr>{% for c in b.content.columns %}<th>{{ c }}</th>{% endfor %}</tr>
+          {% for row in b.content.rows %}<tr>{% for cell in row %}<td>{{ cell|rich }}</td>{% endfor %}</tr>{% endfor %}
+        </table>
+      {% else %}{{ b.content|rich }}
+      {% endif %}
+    {% endfor %}
+  </section>
+  {% endfor %}
+</main>
+</body>
+</html>

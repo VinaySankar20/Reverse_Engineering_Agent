@@ -74,3 +74,36 @@ def test_correction_message_lists_problems(tools: ScanTools) -> None:
     r = check(tools, "It uses Django [fnd_0000000000000000] and stores data somewhere useful.")
     msg = correction_message(r)
     assert "fnd_0000000000000000" in msg and "Rewrite the answer" in msg
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "No API calls were seen [0], so it probably calls Google APIs to gather data [1].",
+        "Deploy without googleapis.com unless needed [googleapis.com].",
+        "It uses jQuery [source].",
+        "It uses jQuery [fnd_123].",
+    ],
+)
+def test_fake_citations_are_flagged(tools: ScanTools, answer: str) -> None:
+    """Regression (books.toscrape.com guide): '[0]', '[1]' and '[googleapis.com]' were
+    accepted because they are not shaped like ids."""
+    r = check(tools, answer)
+    assert r.malformed and not r.ok
+    assert "not real citations" in " ".join(r.problems())
+
+
+def test_bracketed_prose_is_not_a_citation(tools: ScanTools) -> None:
+    tools.run("list_findings", {"query": "jquery"})
+    r = check(tools, f"It uses jQuery [{ids(tools, 'jQuery')}] (see [the report] for more).")
+    assert r.ok, r.problems()
+
+
+def test_long_answer_mixing_unknown_with_claims_needs_citations(tools: ScanTools) -> None:
+    """Regression: 'unknown' or 'no evidence' in a long answer must not excuse uncited claims."""
+    answer = (
+        "The website likely does not use a public API, as no API calls were seen. "
+        "Instead it probably relies on direct requests to third-party services to "
+        "gather data, and authentication is unknown but likely uses sessions."
+    )
+    assert check(tools, answer).uncited

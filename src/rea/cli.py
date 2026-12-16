@@ -289,6 +289,59 @@ def chat(
 
 
 @app.command()
+def guide(
+    scan_id: Annotated[str, typer.Argument(help="Scan id from `rea list`, or 'latest'")],
+    model: Annotated[str | None, typer.Option(help="Model (default qwen3.5:4b)")] = None,
+    think: Annotated[bool | None, typer.Option(help="Let the model think first (slower)")] = None,
+    no_ai: Annotated[bool, typer.Option("--no-ai", help="Facts only, without a model")] = False,
+    out: Annotated[Path | None, typer.Option(help="Folder for the guide files")] = None,
+) -> None:
+    """Write a rebuild guide (Markdown, HTML, JSON): how to build a similar product."""
+    from rea.agent.console import resolve_scan_id
+    from rea.agent.guide import build_guide
+    from rea.agent.guide_render import write_guide
+    from rea.agent.llm import LLMError
+    from rea.agent.ollama import OllamaClient
+    from rea.agent.tools import ScanTools
+    from rea.report import build_report_data, write_reports
+
+    with Store(config.db_path()) as store:
+        real_id = resolve_scan_id(store, scan_id)
+        if real_id is None:
+            typer.echo(f"No scan with id {scan_id!r}. See: rea list", err=True)
+            raise typer.Exit(code=2)
+        llm = None
+        if not no_ai:
+            settings = _agent_settings(model, think)
+            try:
+                llm = OllamaClient(settings)
+                if not llm.model_info().installed:
+                    typer.echo(
+                        f"Model {settings.model} is not installed. Run: ollama pull "
+                        f"{settings.model}  (or use --no-ai)",
+                        err=True,
+                    )
+                    raise typer.Exit(code=1)
+            except LLMError as exc:
+                typer.echo(f"{exc} (or use --no-ai for a facts-only guide)", err=True)
+                raise typer.Exit(code=1) from None
+        folder = out or (config.scans_dir() / real_id)
+        if not (folder / "report.html").exists():  # citations link into the report
+            write_reports(build_report_data(store, real_id), folder)
+        result = build_guide(ScanTools(store, real_id), llm, progress=typer.echo)
+    paths = write_guide(result, folder)
+    s = result.stats
+    if s["ai_passages"] or s["errors"]:
+        typer.echo(
+            f"AI passages: {s['ai_passages']} written, {s['passed']} passed the evidence "
+            f"check, {s['retried']} rewritten once, {s['failed']} flagged, "
+            f"{s['errors']} failed ({s['seconds']}s)."
+        )
+    typer.echo(f"Guide: {paths['html']}\nMarkdown: {paths['markdown']}\nJSON: {paths['json']}")
+    raise typer.Exit(code=0 if not (s["failed"] or s["errors"]) else 4)
+
+
+@app.command()
 def chats(
     scan_id: Annotated[str | None, typer.Argument(help="Only chats about this scan")] = None,
 ) -> None:

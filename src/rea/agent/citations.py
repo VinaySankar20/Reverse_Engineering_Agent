@@ -32,6 +32,11 @@ NO_ANSWER = re.compile(
     re.IGNORECASE,
 )
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+# Something in square brackets that looks like a citation but is not a real id:
+# "[0]", "[1, 2]", "[googleapis.com]", "[source]". Bracketed phrases with spaces are prose.
+_BRACKETED = re.compile(r"\[([^\[\]\n]{1,60})\]")
+_CITATION_LIKE = re.compile(r"^(?:\d+(?:\s*,\s*\d+)*|\S+)$")
+SHORT_ANSWER = 140  # "I don't know" answers this short need no citation
 
 
 @dataclass
@@ -41,11 +46,18 @@ class CitationReport:
     invented: list[str] = field(default_factory=list)
     not_looked_up: list[str] = field(default_factory=list)
     unhedged_guesses: list[str] = field(default_factory=list)  # sentences
+    malformed: list[str] = field(default_factory=list)  # e.g. "[0]", "[googleapis.com]"
     uncited: bool = False
 
     @property
     def ok(self) -> bool:
-        return not (self.invented or self.not_looked_up or self.unhedged_guesses or self.uncited)
+        return not (
+            self.invented
+            or self.not_looked_up
+            or self.unhedged_guesses
+            or self.uncited
+            or self.malformed
+        )
 
     def problems(self) -> list[str]:
         out = []
@@ -55,6 +67,11 @@ class CitationReport:
             out.append(
                 f"These ids were not returned by any tool in this conversation: "
                 f"{', '.join(self.not_looked_up)}. Look them up before citing them."
+            )
+        if self.malformed:
+            out.append(
+                f"These are not real citations: {', '.join(self.malformed)}. Cite only ids "
+                "exactly as tools returned them (fnd_... or ev_...), or nothing."
             )
         if self.uncited:
             out.append("The answer states facts but cites no finding or evidence ids.")
@@ -69,6 +86,7 @@ class CitationReport:
             "invented": self.invented,
             "not_looked_up": self.not_looked_up,
             "uncited": self.uncited,
+            "malformed": self.malformed,
             "unhedged_guesses": self.unhedged_guesses,
         }
 
@@ -91,7 +109,13 @@ def check_answer(
             report.valid.append(cid)
 
     text = answer.strip()
-    if not report.cited and text and not NO_ANSWER.search(text) and len(text) > 60:
+    for m in _BRACKETED.finditer(text):
+        inner = m.group(1).strip()
+        if not ID_PATTERN.fullmatch(inner) and _CITATION_LIKE.match(inner):
+            report.malformed.append(m.group(0))
+    report.malformed = list(dict.fromkeys(report.malformed))
+    honest_short = bool(NO_ANSWER.search(text)) and len(text) <= SHORT_ANSWER
+    if not report.cited and len(text) > 60 and not honest_short:
         report.uncited = True
 
     for sentence in _SENTENCE.split(text):

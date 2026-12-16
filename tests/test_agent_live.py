@@ -138,3 +138,28 @@ def test_scan_request_becomes_a_proposal(demo_scans, tmp_path: Path, capsys) -> 
         )
     assert turn.proposal is not None, "the model should propose the scan the user asked for"
     assert "books.toscrape.com" in turn.proposal.url and turn.proposal.warning is None
+
+
+def test_rebuild_guide_live(demo_scans, tmp_path: Path, capsys) -> None:
+    from rea.agent.guide import build_guide
+    from rea.agent.guide_render import write_guide
+    from rea.agent.tools import ScanTools
+
+    db = tmp_path / "guide.db"
+    shutil.copy(demo_scans.db, db)
+    llm = _client(MODELS[0])
+    with Store(db) as store:
+        g = build_guide(ScanTools(store, demo_scans.main), llm)
+    paths = write_guide(g, tmp_path / "guide")
+    with capsys.disabled():
+        print(f"\n--- Rebuild guide, live ({MODELS[0]}) ---\nstats: {g.stats}")
+        for s in g.sections:
+            for b in s.blocks:
+                if b.ai:
+                    state = "ok" if b.check["ok"] else "FLAGGED"
+                    print(
+                        f"[{s.key:12} {state}{' after rewrite' if b.retried else ''}] "
+                        f"{b.content[:160]!r}"
+                    )
+        print(f"written to {paths['html']}")
+    assert g.stats["passed"] >= 4, "too many AI passages failed the evidence check"
