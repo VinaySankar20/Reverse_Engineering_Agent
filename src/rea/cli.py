@@ -7,7 +7,6 @@ import sys
 from collections import Counter
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import urlsplit
 
 import typer
 
@@ -73,37 +72,26 @@ def scan(
     out: Annotated[Path | None, typer.Option(help="Folder for the report files")] = None,
 ) -> None:
     """Passively scan a website and write a report."""
-    from rea.core.models import FindingKind, Target, TargetKind
-    from rea.core.pipeline import run_pipeline
-    from rea.fingerprints import FingerprintsMissingError, load_installed
-    from rea.web.pipeline import website_analysers
+    from rea.core.models import FindingKind
+    from rea.scan_runner import BadScanUrlError, check_scan_url, scan_website
 
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        typer.echo("Give a full http(s) URL, for example https://example.com", err=True)
-        raise typer.Exit(code=2)
     try:
-        db = load_installed()
-    except FingerprintsMissingError:
-        db = None
-        typer.echo(
-            "Note: fingerprints not installed (run: rea setup). Technologies will not be detected.",
-            err=True,
-        )
-    settings = {
-        "max_pages": max_pages,
-        "timeout": timeout,
-        "delay": delay,
-        "out": str(out) if out else None,
-    }
+        check_scan_url(url)
+    except BadScanUrlError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from None
     typer.echo(f"Scanning {mask_url(url)} (up to {max_pages} pages, {delay:g}s apart)...")
     with Store(config.db_path()) as store:
-        result = run_pipeline(
-            store, Target(kind=TargetKind.WEBSITE, locator=url), website_analysers(db), settings
+        outcome = scan_website(
+            store, url, max_pages=max_pages, timeout=timeout, delay=delay, out=out
         )
-        evidence = store.get_evidence(result.id)
-        findings = store.get_findings(result.id)
-        limitations = store.get_limitations(result.id)
+    if not outcome.fingerprints_installed:
+        typer.echo(
+            "Note: fingerprints not installed (run: rea setup). Technologies were not detected.",
+            err=True,
+        )
+    result, evidence = outcome.scan, outcome.evidence
+    findings, limitations = outcome.findings, outcome.limitations
     counts = Counter(e.kind.value for e in evidence)
     typer.echo(f"\nScan {result.id}: {result.status.value}")
     if result.stop_reason:
@@ -129,8 +117,7 @@ def scan(
         typer.echo("\nLimitations:")
         for lim in limitations:
             typer.echo(f"  - {lim.topic}: {lim.detail}")
-    html_path, json_path = _write_report(result.id, out)
-    typer.echo(f"\nReport: {html_path}\nJSON:   {json_path}")
+    typer.echo(f"\nReport: {outcome.report_html}\nJSON:   {outcome.report_json}")
     exit_codes = {"completed": 0, "partial": 0, "blocked": 3, "failed": 1}
     raise typer.Exit(code=exit_codes.get(result.status.value, 1))
 
@@ -183,6 +170,140 @@ def doctor(
     failed = [c for c in checks if c.status == "fail"]
     typer.echo("\nAll good." if not failed else f"\n{len(failed)} problem(s) to fix.")
     raise typer.Exit(code=1 if failed else 0)
+
+
+def _agent_settings(model: str | None, think: bool | None):
+    from rea.agent.settings import AgentSettings
+
+    return AgentSettings.from_env(model=model, think=think)
+
+
+def _open_agent(
+    store: Store,
+    scan_id: str,
+    model: str | None,
+    think: bool | None,
+    resume: str | None = None,
+    allow_scan_proposals: bool = False,
+    **kw,
+):
+    from rea.agent.agent import Agent
+    from rea.agent.console import resolve_scan_id
+    from rea.agent.llm import LLMError
+    from rea.agent.ollama import OllamaClient
+
+    real_id = resolve_scan_id(store, scan_id)
+    if real_id is None:
+        typer.echo(f"No scan with id {scan_id!r}. See: rea list", err=True)
+        raise typer.Exit(code=2)
+    settings = _agent_settings(model, think)
+    try:
+        llm = OllamaClient(settings)
+        if not llm.model_info().installed:
+            typer.echo(
+                f"Model {settings.model} is not installed. Run: ollama pull {settings.model}",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+    except LLMError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from None
+    conversation = None
+    if resume:
+        conversation = store.get_conversation(resume)
+        if conversation is None:
+            typer.echo(f"No chat with id {resume!r}. See: rea chats", err=True)
+            raise typer.Exit(code=2)
+        real_id = conversation.scan_id
+    return Agent(
+        llm,
+        store,
+        real_id,
+        conversation=conversation,
+        allow_scan_proposals=allow_scan_proposals,
+        num_ctx=settings.num_ctx,
+        **kw,
+    )
+
+
+@app.command()
+def ask(
+    scan_id: Annotated[str, typer.Argument(help="Scan id from `rea list`, or 'latest'")],
+    question: Annotated[str, typer.Argument(help="Your question, in quotes")],
+    model: Annotated[str | None, typer.Option(help="Model (default qwen3.5:4b)")] = None,
+    think: Annotated[bool | None, typer.Option(help="Let the model think first (slower)")] = None,
+    json_output: Annotated[bool, typer.Option("--json", help="Print the answer as JSON")] = False,
+) -> None:
+    """Ask one question about a scan. Answers cite their evidence."""
+    import json as _json
+
+    from rea.agent.console import print_turn, turn_json
+    from rea.agent.llm import LLMError
+
+    with Store(config.db_path()) as store:
+        agent = _open_agent(store, scan_id, model, think)
+        try:
+            turn = agent.ask(question)
+        except LLMError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(code=1) from None
+        if json_output:
+            typer.echo(_json.dumps(turn_json(turn, agent.tools), indent=2, ensure_ascii=False))
+        else:
+            print_turn(turn, agent.tools, typer.echo, streamed=False)
+    raise typer.Exit(code=0 if turn.report.ok else 4)
+
+
+@app.command()
+def chat(
+    scan_id: Annotated[str, typer.Argument(help="Scan id from `rea list`, or 'latest'")],
+    model: Annotated[str | None, typer.Option(help="Model (default qwen3.5:4b)")] = None,
+    think: Annotated[bool | None, typer.Option(help="Let the model think first (slower)")] = None,
+    resume: Annotated[
+        str | None, typer.Option(help="Continue a saved chat (id from rea chats)")
+    ] = None,
+) -> None:
+    """Chat about a scan. The agent may propose a new scan; it runs only if you type yes."""
+    from rea.agent.console import chat_loop
+    from rea.agent.llm import LLMError
+
+    def stream(text: str) -> None:
+        typer.echo(text, nl=False)
+
+    with Store(config.db_path()) as store:
+        agent = _open_agent(
+            store,
+            scan_id,
+            model,
+            think,
+            resume=resume,
+            allow_scan_proposals=True,
+            on_token=stream,
+            on_tool=lambda name, args: typer.echo(f"[looking up {name}]", nl=False),
+        )
+        try:
+            chat_loop(agent, store, typer.echo, input, stream)
+        except LLMError as exc:
+            typer.echo(f"\n{exc}", err=True)
+            raise typer.Exit(code=1) from None
+
+
+@app.command()
+def chats(
+    scan_id: Annotated[str | None, typer.Argument(help="Only chats about this scan")] = None,
+) -> None:
+    """List saved chats."""
+    with Store(config.db_path()) as store:
+        rows = store.list_conversations(scan_id)
+        if not rows:
+            typer.echo("No chats yet. Start one with: rea chat <scan-id>")
+            return
+        for c in rows:
+            n = len(store.get_messages(c.id))
+            typer.echo(
+                f"{c.id:<22} {c.updated_at.isoformat()[:16].replace('T', ' ')}  "
+                f"{c.scan_id}  {c.model:<12} {n:>3} msgs  {c.title or ''}"
+            )
 
 
 @app.command("list")
