@@ -1,0 +1,44 @@
+{% extends "base.html.j2" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<h1>Reverse Engineering Agent</h1>
+<p class="lead">Passive website analysis with evidence, and a local AI agent that answers
+questions about your scans with citations.</p>
+
+<div class="cards">
+  <section class="card">
+    <h2>Scans</h2>
+    <p class="big">{{ scan_count }}</p>
+    <p><a class="button" href="/scans">Browse scans</a></p>
+  </section>
+  <section class="card">
+    <h2>Chats</h2>
+    <p class="big">{{ chat_count }}</p>
+    <p class="muted">Saved conversations with the agent.</p>
+  </section>
+  <section class="card">
+    <h2>Status</h2>
+    <p>Check Chromium, fingerprints, Ollama and the model.</p>
+    <p><a class="button secondary" href="/status">Open status</a></p>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Recent scans</h2>
+  {% if recent %}
+  <ul class="recent">
+  {% for r in recent %}
+    <li>
+      <a class="mono" href="/scans/{{ r.id }}">{{ r.locator }}</a>
+      <span class="badge status-{{ r.status }}">{{ r.status }}</span>
+      <span class="muted small">{{ r.started_at | when }} UTC · {{ r.finding_count }} findings · {{ r.evidence_count }} evidence</span>
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No scans yet.</p>
+  {% endif %}
+</section>
+
+<p class="muted small">Data folder: <span class="mono">{{ data_dir }}</span></p>
+{% endblock %}

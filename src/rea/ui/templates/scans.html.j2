@@ -1,0 +1,30 @@
+{% extends "base.html.j2" %}
+{% block title %}Scans{% endblock %}
+{% block content %}
+<h1>Scans</h1>
+{% if not scans %}
+<p class="notice">No scans yet. Run one in a terminal:
+  <span class="mono">.\.venv\Scripts\rea.exe scan https://example.com/</span></p>
+{% else %}
+<p class="lead">{{ scans | length }} scan{{ "s" if scans | length != 1 }}, newest first. Open one to see its findings and the evidence behind each.</p>
+<table class="scans">
+  <thead><tr><th>Target</th><th>Started (UTC)</th><th>Status</th><th class="num">Findings</th><th class="num">Evidence</th><th>Open</th></tr></thead>
+  <tbody>
+  {% for r in scans %}
+    <tr>
+      <td><a class="mono" href="/scans/{{ r.id }}">{{ r.locator }}</a><div class="muted small mono">{{ r.id }}</div></td>
+      <td>{{ r.started_at | when }}</td>
+      <td><span class="badge status-{{ r.status }}">{{ r.status }}</span></td>
+      <td class="num">{{ r.finding_count }}</td>
+      <td class="num">{{ r.evidence_count }}</td>
+      <td class="links">
+        <a href="/scans/{{ r.id }}">Details</a>
+        <a href="/scans/{{ r.id }}/report" target="_blank" rel="noopener">Report</a>
+        {% if r.has_guide %}<a href="/scans/{{ r.id }}/guide" target="_blank" rel="noopener">Guide</a>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

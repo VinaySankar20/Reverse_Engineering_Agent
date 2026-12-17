@@ -1,0 +1,40 @@
+{% extends "base.html.j2" %}
+{% block title %}Evidence {{ e.id }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/scans">Scans</a> / <a class="mono" href="/scans/{{ scan_id }}">{{ scan_id }}</a> / <span class="mono">{{ e.id }}</span></p>
+<h1>Evidence</h1>
+<p class="lead">{{ e.summary }}</p>
+
+<section class="panel">
+  <table class="facts">
+    <tbody>
+      <tr><th>Kind</th><td>{{ e.kind }}</td></tr>
+      <tr><th>Seen at</th><td class="mono">{{ e.source }}</td></tr>
+      <tr><th>Recorded by</th><td>{{ e.analyser }}</td></tr>
+      <tr><th>When (UTC)</th><td>{{ e.created_at | when }}</td></tr>
+      <tr><th>Id</th><td class="mono">{{ e.id }}</td></tr>
+    </tbody>
+  </table>
+  <p class="muted small">Site addresses are shown as text, not links: rea never sends you to the scanned site.
+  Secrets and personal data were masked before this was stored.</p>
+</section>
+
+<section class="panel">
+  <h2>Used by {{ cited_by | length }} finding{{ "s" if cited_by | length != 1 }}</h2>
+  {% if cited_by %}
+  <ul class="plain">
+  {% for f in cited_by %}
+    <li><span class="badge conf-{{ f.confidence.label }}">{{ f.confidence.label }} {{ f.confidence.score }}</span>
+      <a href="/scans/{{ scan_id }}#f-{{ f.id }}">{{ f.title }}</a></li>
+  {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No finding cites this evidence. It is kept as part of the scan record.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Stored data</h2>
+  <pre class="data">{{ e.data | pretty }}</pre>
+</section>
+{% endblock %}

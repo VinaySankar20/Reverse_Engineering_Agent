@@ -16,7 +16,7 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +32,9 @@ from rea.core.models import (
     Limitation,
     Relationship,
     Scan,
+    ScanStatus,
     Target,
+    utcnow,
 )
 
 # Version of the table layout. 1: phase 1 scans. 2: adds conversations and messages.
@@ -304,6 +306,29 @@ class Store:
     def get_scan(self, scan_id: str) -> Scan | None:
         row = self.conn.execute("SELECT * FROM scans WHERE id = ?", (scan_id,)).fetchone()
         return self._scan(row) if row else None
+
+    def mark_stale_running_scans(self, older_than_minutes: int = 30) -> int:
+        """Mark scans still 'running' after more than `older_than_minutes` as failed.
+
+        A scan is only 'running' while its process is alive. If that process ended
+        (crash, closed terminal, stopped UI) the row is stuck. We use a time
+        threshold so a scan genuinely in progress in another process is never
+        touched. Returns how many were fixed.
+        """
+        cutoff = _ts(utcnow() - timedelta(minutes=older_than_minutes))
+        with self._tx() as c:
+            cur = c.execute(
+                "UPDATE scans SET status = ?, finished_at = ?, "
+                "stop_reason = ? WHERE status = ? AND started_at < ?",
+                (
+                    ScanStatus.FAILED.value,
+                    _ts(utcnow()),
+                    "interrupted: the scan process ended before it finished",
+                    ScanStatus.RUNNING.value,
+                    cutoff,
+                ),
+            )
+            return cur.rowcount
 
     def list_scans(self) -> list[dict[str, Any]]:
         rows = self.conn.execute(

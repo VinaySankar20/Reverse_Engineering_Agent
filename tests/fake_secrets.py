@@ -6,8 +6,9 @@ database, logs or reports.
 
 FAKE_PASSWORD = "Hunter2-FAKE-pw-9931"
 FAKE_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlLXVzZXIifQ.ZmFrZXNpZ25hdHVyZTEyMzQ1Ng"
-FAKE_STRIPE_KEY = "sk_" + "test_" + "FAKE51HxYz0000000000abcd"  # split so secret scanners do not flag it
-FAKE_AWS_KEY = "AKIA" + "FAKEFAKEFAKE1234"  # split so secret scanners do not flag it
+# Built from pieces so secret scanners (e.g. GitHub push protection) do not flag them.
+FAKE_STRIPE_KEY = "sk_" + "test_" + "FAKE51HxYz0000000000abcd"
+FAKE_AWS_KEY = "AKIA" + "FAKEFAKEFAKE1234"
 FAKE_GOOGLE_KEY = "AIza" + "FAKE" * 8 + "abc"
 FAKE_BEARER = "FAKEbearerTOKEN1234567890abcdef"
 FAKE_COOKIE_VALUE = "sessval-FAKE-7f3a9c"

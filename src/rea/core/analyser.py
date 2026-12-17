@@ -39,6 +39,7 @@ class Stage(IntEnum):
     COLLECT = 10
     ANALYSE = 20
     SUMMARISE = 30  # analysers that read other analysers' findings (e.g. architecture)
+    SECURITY = 40  # active security checks, run last and only by `rea secscan` (local targets)
 
 
 @dataclass

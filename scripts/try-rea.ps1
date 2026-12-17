@@ -81,6 +81,7 @@ if ($LASTEXITCODE -eq 0) {
 } else {
     Add-Result 'rea doctor' 'WARN' 'problems found; AI steps may fail (re-run with -NoAI to skip them)'
 }
+Write-Host "(Use .\.venv\Scripts\rea.exe for rea commands, or run .\.venv\Scripts\Activate.ps1 first so plain 'rea' works.)"
 
 # ---------------------------------------------------------------- 3. demo site
 Write-Title "3. Start the demo site on $baseUrl"
@@ -113,6 +114,13 @@ try {
 
     if ($scanCode -ne 0 -or -not $scanId) {
         Add-Result 'rea scan' 'FAIL' "exit code $scanCode"
+        if ($scanText -match 'Chromium is not installed') {
+            Write-Host ''
+            Write-Host 'Chromium is missing. Install it from this terminal, then run this script again:' -ForegroundColor Yellow
+            Write-Host '    .\.venv\Scripts\rea.exe setup --no-fingerprints' -ForegroundColor Yellow
+        }
+        Write-Host 'Skipping the remaining steps: they need a completed scan.' -ForegroundColor Yellow
+        $scanId = $null
     } else {
         Add-Result 'rea scan' 'PASS' $scanId
         # The demo site has a known stack; check rea found the main parts.

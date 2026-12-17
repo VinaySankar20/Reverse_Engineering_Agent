@@ -73,6 +73,36 @@ Default 90, cap 100. An architecture component (for example "Web server")
 built from detected technologies. It takes the score of its strongest member,
 so a component made only of guesses is itself a guess.
 
+## Security rules (active security scan)
+
+These come from `rea secscan`, which runs only against local targets.
+Confidence here means "how sure are we the weakness is real", which is separate
+from the finding's **severity** (how bad it is).
+
+### `sec.config`
+Default 92, cap 95. A configuration weakness seen directly in the target's own
+response: a missing or weak security header, a cookie without the
+Secure/HttpOnly/SameSite flags, a server/version banner, a dangerous HTTP
+method, or a form with no anti-CSRF token. The response is direct evidence, so
+this is confirmed.
+
+### `sec.demonstrated`
+Default 92, cap 95. An injection weakness the scanner demonstrated with a
+benign, non-destructive payload: a marker reflected unescaped (XSS), a database
+error triggered by an unbalanced quote (SQL injection), or a file-content
+marker returned by a traversal path. The response proves it, so confirmed.
+
+### `sec.behavioural`
+Default 72, cap 85. An injection weakness inferred from how the application
+responded to true and false payloads (for example a boolean SQL test), without
+a direct error or echo. Strong but indirect, so capped at "likely".
+
+### `sec.disclosure`
+Default 90, cap 95. Information the server disclosed that is a weakness only in
+context, such as a verbose error or stack trace in a response body. Confirmed
+that it was disclosed; whether it reveals anything sensitive is left to the
+reader.
+
 ## Which rule each analyser uses
 
 | Finding | Rule |

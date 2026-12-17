@@ -1,0 +1,9 @@
+{% extends "base.html.j2" %}
+{% block title %}No guide{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/scans">Scans</a> / <a class="mono" href="/scans/{{ scan_id }}">{{ scan_id }}</a> / guide</p>
+<h1>No rebuild guide yet</h1>
+<p class="notice">Make one in a terminal, then reload this page:
+  <span class="mono">.\.venv\Scripts\rea.exe guide {{ scan_id }}</span></p>
+<p class="muted small">Add <span class="mono">--no-ai</span> for a facts-only guide without the model.</p>
+{% endblock %}

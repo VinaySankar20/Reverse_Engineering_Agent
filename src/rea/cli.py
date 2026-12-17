@@ -1,4 +1,4 @@
-"""Command line: rea setup | scan | report | list | doctor | ask | chat | chats | guide."""
+"""Command line: rea setup, scan, secscan, report, list, doctor, ask, chat, chats, guide, ui."""
 
 from __future__ import annotations
 
@@ -118,6 +118,59 @@ def scan(
         typer.echo("\nLimitations:")
         for lim in limitations:
             typer.echo(f"  - {lim.topic}: {lim.detail}")
+    typer.echo(f"\nReport: {outcome.report_html}\nJSON:   {outcome.report_json}")
+    exit_codes = {"completed": 0, "partial": 0, "blocked": 3, "failed": 1}
+    raise typer.Exit(code=exit_codes.get(result.status.value, 1))
+
+
+@app.command()
+def secscan(
+    url: Annotated[str, typer.Argument(help="LOCAL target only, e.g. http://127.0.0.1:8000/")],
+    max_pages: Annotated[
+        int, typer.Option(min=1, max=50, help="Most pages for the passive pass")
+    ] = 5,
+    timeout: Annotated[float, typer.Option(min=1, help="Seconds to wait for each page")] = 30.0,
+    delay: Annotated[float, typer.Option(min=0.5, help="Seconds between pages")] = 1.0,
+    out: Annotated[Path | None, typer.Option(help="Folder for the report files")] = None,
+) -> None:
+    """Passively scan a LOCAL site, then actively check it for security weaknesses.
+
+    Local targets only (127.0.0.1, localhost, *.localhost, *.test): active
+    scanning of a site you do not control is unsafe and is refused.
+    """
+    from rea.core.models import FindingKind, Severity
+    from rea.scan_runner import security_scan
+    from rea.security.gate import LocalTargetError, require_local_target
+
+    try:
+        require_local_target(url)
+    except LocalTargetError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from None
+    typer.echo(f"Security scan of {mask_url(url)} (local target)...")
+    with Store(config.db_path()) as store:
+        outcome = security_scan(
+            store, url, max_pages=max_pages, timeout=timeout, delay=delay, out=out
+        )
+    result = outcome.scan
+    typer.echo(f"\nScan {result.id}: {result.status.value}")
+    if result.stop_reason:
+        typer.echo(f"Stopped: {result.stop_reason}")
+    sec = result.ext.get("security.config", {})
+    typer.echo(
+        f"Security checks: {sec.get('checks_run', 0)} run, {sec.get('requests', 0)} requests, "
+        f"{sec.get('vulnerabilities', 0)} finding(s)."
+    )
+    vulns = [f for f in outcome.findings if f.kind == FindingKind.VULNERABILITY]
+    if vulns:
+        order = {s.value: s.rank for s in Severity}
+        typer.echo("\nVulnerabilities (worst first):")
+        for f in sorted(vulns, key=lambda f: (-order[f.attributes["severity"]], f.title)):
+            sev = f.attributes["severity"].upper()
+            typer.echo(f"  [{sev:<8} {f.confidence.label.value:<9}] {f.title}")
+            typer.echo(f"             fix: {f.attributes['remediation']}")
+    else:
+        typer.echo("\nNo security weaknesses found by these checks.")
     typer.echo(f"\nReport: {outcome.report_html}\nJSON:   {outcome.report_json}")
     exit_codes = {"completed": 0, "partial": 0, "blocked": 3, "failed": 1}
     raise typer.Exit(code=exit_codes.get(result.status.value, 1))
@@ -381,6 +434,43 @@ def list_scans() -> None:
             f"{r['id']:<22} {started:<20} {r['status']:<10} {r['evidence_count']:>5} "
             f"{r['finding_count']:>5}  {r['locator']}"
         )
+
+
+UI_HOST = "127.0.0.1"  # the UI is for this computer only; there is deliberately no --host
+
+
+@app.command()
+def ui(
+    port: Annotated[int, typer.Option(min=1024, max=65535, help="Port on 127.0.0.1")] = 8770,
+    open_browser: Annotated[
+        bool, typer.Option("--open/--no-open", help="Open the page in your browser")
+    ] = True,
+) -> None:
+    """Start the local web UI at http://127.0.0.1:<port> (this computer only)."""
+    import socket
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from rea.ui import UIConfig, create_app
+
+    with socket.socket() as probe:
+        if probe.connect_ex((UI_HOST, port)) == 0:
+            typer.echo(f"Port {port} is already in use. Try: rea ui --port {port + 1}", err=True)
+            raise typer.Exit(code=1)
+
+    url = f"http://{UI_HOST}:{port}/"
+    typer.echo(f"rea UI running at {url}  (this computer only; Ctrl+C to stop)")
+    if open_browser:
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    uvicorn.run(
+        create_app(UIConfig(port=port)),
+        host=UI_HOST,
+        port=port,
+        log_level="warning",
+        access_log=False,  # rea's own log already masks; uvicorn's access log would not
+    )
 
 
 if __name__ == "__main__":

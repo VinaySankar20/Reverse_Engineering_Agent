@@ -55,6 +55,7 @@ def scan_website(
     from rea.web.pipeline import website_analysers
 
     url = check_scan_url(url)
+    store.mark_stale_running_scans()  # tidy any scan a dead process left 'running'
     try:
         db = load_installed()
         installed = True
@@ -69,6 +70,59 @@ def scan_website(
     scan = run_pipeline(
         store, Target(kind=TargetKind.WEBSITE, locator=url), website_analysers(db), settings
     )
+    outcome = ScanOutcome(
+        scan=scan,
+        findings=store.get_findings(scan.id),
+        evidence=store.get_evidence(scan.id),
+        limitations=store.get_limitations(scan.id),
+        fingerprints_installed=installed,
+    )
+    if write_report:
+        from rea.report import build_report_data, write_reports
+
+        outcome.report_html, outcome.report_json = write_reports(
+            build_report_data(store, scan.id), out or (config.scans_dir() / scan.id)
+        )
+    return outcome
+
+
+def security_scan(
+    store: Store,
+    url: str,
+    max_pages: int = DEFAULT_MAX_PAGES,
+    timeout: float = DEFAULT_TIMEOUT,
+    delay: float = DEFAULT_DELAY,
+    out: Path | None = None,
+    write_report: bool = True,
+    client_factory=None,
+) -> ScanOutcome:
+    """Passively scan a LOCAL target, then run the active security checks on it.
+
+    One scan holds both the passive findings and the vulnerability findings. The
+    local-only gate is enforced here (clear error) and again on every request
+    inside the HTTP client, and there is no way to turn it off.
+    """
+    from rea.fingerprints import FingerprintsMissingError, load_installed
+    from rea.security.gate import require_local_target
+    from rea.security.scanner import security_analysers
+    from rea.web.pipeline import website_analysers
+
+    url = require_local_target(check_scan_url(url))
+    store.mark_stale_running_scans()  # tidy any scan a dead process left 'running'
+    try:
+        db = load_installed()
+        installed = True
+    except FingerprintsMissingError:
+        db, installed = None, False
+    settings = {
+        "max_pages": max_pages,
+        "timeout": timeout,
+        "delay": delay,
+        "security": True,
+        "out": str(out) if out else None,
+    }
+    analysers = website_analysers(db) + security_analysers(client_factory)
+    scan = run_pipeline(store, Target(kind=TargetKind.WEBSITE, locator=url), analysers, settings)
     outcome = ScanOutcome(
         scan=scan,
         findings=store.get_findings(scan.id),

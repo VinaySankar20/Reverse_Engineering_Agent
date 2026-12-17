@@ -65,6 +65,7 @@ class EvidenceKind(StrEnum):
     ROBOTS = "robots"
     SOURCEMAP_REF = "sourcemap_ref"  # a source map is linked; it was NOT downloaded
     CONTENT_MATCH = "content_match"  # a pattern matched page/script text; only an excerpt is kept
+    HTTP_EXCHANGE = "http_exchange"  # one request/response the security scanner made (masked)
     FILE = "file"  # reserved for later phases
     OTHER = "other"
 
@@ -76,6 +77,24 @@ class FindingKind(StrEnum):
     FEATURE = "feature"
     ARCHITECTURE = "architecture"
     EXPOSURE = "exposure"  # something publicly exposed, e.g. a linked source map
+    VULNERABILITY = "vulnerability"  # a security weakness (active security scan only)
+
+
+class Severity(StrEnum):
+    """How much a vulnerability finding matters, separate from how sure we are of it.
+
+    Confidence says whether the weakness is real; severity says how bad it is.
+    """
+
+    INFO = "info"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+    @property
+    def rank(self) -> int:
+        return list(Severity).index(self)
 
 
 class RelationshipType(StrEnum):

@@ -1,0 +1,37 @@
+{% extends "base.html.j2" %}
+{% block title %}Status{% endblock %}
+{% block content %}
+<h1>Status</h1>
+{% if failed %}
+<p class="notice bad">{{ failed }} problem{{ "s" if failed != 1 }} to fix. The fix for each is shown below.</p>
+{% else %}
+<p class="notice good">All good.</p>
+{% endif %}
+
+<table class="checks">
+  <thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for c in checks %}
+    <tr>
+      <td>{{ c.name }}</td>
+      <td><span class="badge check-{{ c.status }}">{{ c.status }}</span></td>
+      <td>{{ "not run (use the button below to try one model call)" if c.name == "Live test" and c.status == "skip" else c.detail }}
+        {% if c.fix and c.status in ("warn", "fail") %}
+        <div class="fix">Fix: <span class="mono">{{ c.fix }}</span></div>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<form method="post" action="/status/live" class="inline" data-busy="Testing the model…">
+  <input type="hidden" name="{{ token_field }}" value="{{ token }}">
+  <button type="submit">{{ "Run the live test again" if live else "Run a live model test" }}</button>
+  <span class="muted small">Sends one short request to {{ settings.model }} on {{ settings.host }}.
+  The first call also loads the model, so it can take a while.</span>
+</form>
+
+<p class="muted small">Commands are the same as in the terminal. Run them with
+<span class="mono">.\.venv\Scripts\rea.exe</span> from the project folder.</p>
+{% endblock %}

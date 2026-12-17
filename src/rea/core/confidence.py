@@ -66,7 +66,7 @@ RULES: dict[str, Rule] = {}
 # Modules that register more rules. They are imported on first lookup, so stored findings
 # can always be read back, whichever part of rea is running (scan, report, tests ...).
 # A later analyser family (firmware, Android ...) adds its rules module here.
-RULE_MODULES = ["rea.web.analysers.rules"]
+RULE_MODULES = ["rea.web.analysers.rules", "rea.security.rules"]
 _loaded = False
 
 

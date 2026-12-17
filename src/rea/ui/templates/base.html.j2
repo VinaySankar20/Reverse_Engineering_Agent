@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="same-origin">
+<title>{% block title %}rea{% endblock %} · rea</title>
+<link rel="stylesheet" href="/static/rea.css">
+<script src="/static/rea.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+  <a class="brand" href="/">rea</a>
+  <nav>
+    <a href="/" {% if page == "home" %}aria-current="page"{% endif %}>Home</a>
+    <a href="/scans" {% if page == "scans" %}aria-current="page"{% endif %}>Scans</a>
+    <a href="/status"{% if page == "status" %}aria-current="page"{% endif %}>Status</a>
+  </nav>
+  <span class="local">local only · 127.0.0.1</span>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer>rea {{ version }} · passive analysis only · data stays on this computer</footer>
+</body>
+</html>

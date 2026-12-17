@@ -1,0 +1,88 @@
+{% extends "base.html.j2" %}
+{% block title %}Scan {{ scan_id }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/scans">Scans</a> / <span class="mono">{{ scan_id }}</span></p>
+<h1 class="mono target">{{ s.target }}</h1>
+<p class="meta">
+  <span class="badge status-{{ s.status }}">{{ s.status }}</span>
+  <span class="muted">started {{ s.started_at | when }} UTC{% if s.duration_seconds is not none %} · took {{ s.duration_seconds }}s{% endif %}
+  · {{ s.pages_visited | length }} page{{ "s" if s.pages_visited | length != 1 }} visited</span>
+</p>
+{% if s.stop_reason %}<p class="notice bad">Stopped: {{ s.stop_reason }}</p>{% endif %}
+
+<div class="actions">
+  <a class="button" href="/scans/{{ scan_id }}/report" target="_blank" rel="noopener">Open full report</a>
+  {% if has_guide %}
+  <a class="button secondary" href="/scans/{{ scan_id }}/guide" target="_blank" rel="noopener">Open rebuild guide</a>
+  {% endif %}
+  <a class="button secondary" href="/scans/{{ scan_id }}/report.json" target="_blank" rel="noopener">JSON</a>
+</div>
+{% if not has_guide %}
+<p class="muted small">No rebuild guide yet. Make one with <span class="mono">.\.venv\Scripts\rea.exe guide {{ scan_id }}</span></p>
+{% endif %}
+
+<div class="cards stats">
+  <section class="card"><h2>Findings</h2><p class="big">{{ s.counts.findings }}</p></section>
+  <section class="card"><h2>Evidence</h2><p class="big">{{ s.counts.evidence }}</p></section>
+  <section class="card"><h2>Confidence</h2>
+    <p class="labels">
+      <span class="badge conf-confirmed">{{ s.labels.confirmed }} confirmed</span>
+      <span class="badge conf-likely">{{ s.labels.likely }} likely</span>
+      <span class="badge conf-guess">{{ s.labels.guess }} guess</span>
+    </p>
+  </section>
+</div>
+
+{% if s.headline_stack %}
+<section class="panel">
+  <h2>Headline stack</h2>
+  <p class="chips">
+  {% for t in s.headline_stack %}
+    <span class="chip conf-{{ t.label }}">{{ t.title }}{% if t.version %} {{ t.version }}{% endif %}</span>
+  {% endfor %}
+  </p>
+</section>
+{% endif %}
+
+{% for kind, title, items in groups %}
+<section class="panel" id="kind-{{ kind }}">
+  <h2>{{ title }} <span class="muted">({{ items | length }})</span></h2>
+  <ul class="findings">
+  {% for f in items %}
+    <li id="f-{{ f.id }}">
+      <div class="finding-head">
+        <span class="badge conf-{{ f.confidence.label }}" title="rule {{ f.confidence.rule_id }}">{{ f.confidence.label }} {{ f.confidence.score }}</span>
+        <strong>{{ f.title }}</strong>{% if f.attributes.version %} <span class="muted">{{ f.attributes.version }}</span>{% endif %}
+      </div>
+      <div class="reason">{{ f.confidence.reason }}</div>
+      <div class="evidence-links small">Evidence:
+        {% for ev_id in f.evidence_ids[:4] %}
+          {% set e = evidence.get(ev_id) %}
+          <a href="/scans/{{ scan_id }}/evidence/{{ ev_id }}">{{ (e.summary if e else ev_id) | truncate(70) }}</a>{% if not loop.last %} · {% endif %}
+        {% endfor %}
+        {% if f.evidence_ids | length > 4 %} · <span class="muted">and {{ f.evidence_ids | length - 4 }} more</span>{% endif %}
+      </div>
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% else %}
+<section class="panel"><p class="muted">No findings in this scan.</p></section>
+{% endfor %}
+
+{% if s.pages_visited %}
+<section class="panel">
+  <h2>Pages visited</h2>
+  <ul class="plain mono small">
+  {% for p in s.pages_visited %}<li>{{ p }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Limitations</h2>
+  <ul class="limitations">
+  {% for lim in d.limitations %}<li><strong>{{ lim.topic }}:</strong> {{ lim.detail }}</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}
