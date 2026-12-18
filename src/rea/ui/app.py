@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -20,8 +20,10 @@ from rea.agent.llm import LLMClient
 from rea.agent.settings import AgentSettings
 from rea.storage import Store
 from rea.ui import scans
+from rea.ui.backup_runner import BackupBusyError, BackupRunner
 from rea.ui.render import HERE, make_templates, render
-from rea.ui.security import LocalOnlyMiddleware, new_token, require_token
+from rea.ui.runner import ScanBusyError, ScanInputError, ScanRunner
+from rea.ui.security import LocalOnlyMiddleware, new_token, read_form, require_token
 
 DEFAULT_PORT = 8770
 GENERIC = {
@@ -36,6 +38,8 @@ class UIConfig:
     agent_settings: AgentSettings | None = None  # None: from REA_* environment variables
     browser_check: bool = True  # the status page checks Chromium (tests turn this off)
     make_client: Callable[[AgentSettings], LLMClient] | None = None  # tests pass a fake
+    runner: ScanRunner | None = None  # tests pass a fake runner
+    backup_runner: BackupRunner | None = None
     token: str = field(default_factory=new_token)
 
     def settings(self) -> AgentSettings:
@@ -53,6 +57,8 @@ def create_app(cfg: UIConfig | None = None) -> FastAPI:
     app.state.cfg = cfg
     app.state.token = cfg.token
     app.state.templates = make_templates()
+    app.state.runner = cfg.runner or ScanRunner()
+    app.state.backup_runner = cfg.backup_runner or BackupRunner()
     app.add_middleware(LocalOnlyMiddleware)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.include_router(scans.router)
@@ -78,7 +84,40 @@ def create_app(cfg: UIConfig | None = None) -> FastAPI:
             chat_count=len(chats),
             recent=all_scans[:5],
             data_dir=str(config.data_dir()),
+            job=request.app.state.runner.status(),
+            backup_job=request.app.state.backup_runner.status(),
+            backup_ready=(config.data_dir() / "backup" / ".git").exists(),
         )
+
+    @app.post("/backup", dependencies=[Depends(require_token)])
+    def start_backup(request: Request) -> RedirectResponse:
+        try:
+            request.app.state.backup_runner.start()
+        except BackupBusyError as exc:
+            return render(request, "home_error.html.j2", status=409, page="home", detail=str(exc))
+        return RedirectResponse("/", status_code=303)
+
+    @app.get("/backup/status")
+    def backup_status(request: Request) -> JSONResponse:
+        return JSONResponse({"job": request.app.state.backup_runner.status()})
+
+    @app.post("/scan", dependencies=[Depends(require_token)])
+    async def start_scan(request: Request) -> RedirectResponse:
+        form = await read_form(request)
+        url = form.get("url", "")
+        mode = form.get("mode", "passive")
+        runner: ScanRunner = request.app.state.runner
+        try:
+            runner.start(url, mode)
+        except ScanInputError as exc:
+            return render(request, "home_error.html.j2", status=400, page="home", detail=str(exc))
+        except ScanBusyError as exc:
+            return render(request, "home_error.html.j2", status=409, page="home", detail=str(exc))
+        return RedirectResponse("/", status_code=303)
+
+    @app.get("/scan/status")
+    def scan_status(request: Request) -> JSONResponse:
+        return JSONResponse({"job": request.app.state.runner.status()})
 
     def _status(request: Request, live: bool) -> HTMLResponse:
         from rea.doctor import run_checks

@@ -1,4 +1,4 @@
-"""Command line: rea setup, scan, secscan, report, list, doctor, ask, chat, chats, guide, ui."""
+"""Command line for rea: setup, scan, secscan, report, list, doctor, ask, chat, ui, backup."""
 
 from __future__ import annotations
 
@@ -434,6 +434,45 @@ def list_scans() -> None:
             f"{r['id']:<22} {started:<20} {r['status']:<10} {r['evidence_count']:>5} "
             f"{r['finding_count']:>5}  {r['locator']}"
         )
+
+
+@app.command()
+def backup(
+    init: Annotated[
+        str | None, typer.Option(help="One-time: clone your private backup repo from this URL")
+    ] = None,
+    scan: Annotated[
+        str | None, typer.Option(help="Back up one scan id (default: all scans)")
+    ] = None,
+    allow_unverified: Annotated[
+        bool,
+        typer.Option(
+            "--allow-unverified",
+            help="Push even if rea cannot confirm the repo is private (be sure it is).",
+        ),
+    ] = False,
+) -> None:
+    """Back up scan reports to your separate, private GitHub repo.
+
+    First time: rea backup --init <your-private-repo-url>
+    Then:       rea backup
+    """
+    from rea.backup import BackupError, init_backup, run_backup
+
+    try:
+        if init:
+            path = init_backup(init)
+            typer.echo(f"Backup repo ready at {path}. Now run: rea backup")
+            raise typer.Exit(code=0)
+        result = run_backup([scan] if scan else None, allow_unverified=allow_unverified)
+    except BackupError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from None
+    if result.pushed:
+        typer.echo(f"{result.note} ({len(result.files)} file(s), commit: {result.commit_message})")
+    else:
+        typer.echo(result.note)
+    raise typer.Exit(code=0)
 
 
 UI_HOST = "127.0.0.1"  # the UI is for this computer only; there is deliberately no --host

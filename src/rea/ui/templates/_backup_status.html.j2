@@ -1,0 +1,10 @@
+{# Backup job panel. Refreshed from /backup/status by rea.js. #}
+{% if backup_job %}
+  {% if backup_job.state == "running" %}
+  <p class="notice running">Backing up… {{ backup_job.elapsed_seconds }}s</p>
+  {% elif backup_job.state == "done" %}
+  <p class="notice good">{{ backup_job.note }}{% if backup_job.slug %} ({{ backup_job.slug }}){% endif %}</p>
+  {% elif backup_job.state == "failed" %}
+  <p class="notice bad">Backup failed: {{ backup_job.error }}</p>
+  {% endif %}
+{% endif %}

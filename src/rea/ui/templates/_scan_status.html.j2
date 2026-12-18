@@ -1,0 +1,14 @@
+{# The scan job panel. Rendered on load and refreshed from /scan/status by rea.js. #}
+{% if job %}
+  {% if job.state == "running" %}
+  <p class="notice running">Scanning <span class="mono">{{ job.url }}</span>
+    ({{ job.mode }}) · {{ job.elapsed_seconds }}s… this can take a minute.</p>
+  {% elif job.state == "done" %}
+  <p class="notice good">Finished <span class="mono">{{ job.url }}</span> ({{ job.mode }}):
+    <span class="badge status-{{ job.scan_status }}">{{ job.scan_status }}</span>
+    {% if job.scan_id %}<a href="/scans/{{ job.scan_id }}">open the scan</a>{% endif %}
+  </p>
+  {% elif job.state == "failed" %}
+  <p class="notice bad">Scan of <span class="mono">{{ job.url }}</span> failed: {{ job.error }}</p>
+  {% endif %}
+{% endif %}
