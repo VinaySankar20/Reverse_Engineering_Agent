@@ -90,6 +90,8 @@ def scan_detail(request: Request, scan_id: str) -> Response:
     data = _data(real)
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for f in data["findings"]:
+        if f["kind"] == FindingKind.VULNERABILITY.value:
+            continue  # vulnerabilities get their own severity-sorted section
         groups[f["kind"]].append(f)
     for items in groups.values():
         items.sort(key=lambda f: (-f["confidence"]["score"], f["title"]))
@@ -101,7 +103,12 @@ def scan_detail(request: Request, scan_id: str) -> Response:
         scan_id=real,
         d=data,
         s=data["summary"],
-        groups=[(k, KIND_TITLES.get(k, k.title()), groups[k]) for k in KIND_ORDER if k in groups],
+        vulnerabilities=data.get("vulnerabilities", []),
+        groups=[
+            (k, KIND_TITLES.get(k, k.title()), groups[k])
+            for k in KIND_ORDER
+            if k in groups and k != FindingKind.VULNERABILITY.value
+        ],
         evidence=evidence,
         has_guide=_guide_path(real).exists(),
     )

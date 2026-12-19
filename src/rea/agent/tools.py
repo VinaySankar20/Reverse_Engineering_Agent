@@ -158,6 +158,8 @@ class ScanTools:
         }
         if f["attributes"].get("version"):
             out["version"] = f["attributes"]["version"]
+        if f["attributes"].get("severity"):  # vulnerability findings
+            out["severity"] = f["attributes"]["severity"]
         out["evidence_count"] = len(f["evidence_ids"])
         return out
 
@@ -175,6 +177,7 @@ class ScanTools:
                 "pages_visited": len(s["pages_visited"]),
                 "counts": {k: v for k, v in s["counts"].items() if v},
                 "confidence_labels": s["labels"],
+                "severities": {k: v for k, v in s.get("severities", {}).items() if v},
                 "technologies": [self._brief(f) for f in tech[:12]],
                 "third_parties": s["third_parties"],
             },
@@ -425,8 +428,9 @@ class ScanTools:
                     ToolSpec(
                         "list_findings",
                         "List findings (technologies, services, features, architecture, "
-                        "exposures, endpoints) with id, label and score. Filter by kind, "
-                        "label (confirmed/likely/guess) or a keyword.",
+                        "exposures, endpoints, and vulnerabilities from a security scan) with "
+                        "id, label and score. Vulnerabilities also carry a severity. Filter by "
+                        "kind (e.g. 'vulnerability'), label (confirmed/likely/guess) or a keyword.",
                         o
                         | {
                             "properties": {

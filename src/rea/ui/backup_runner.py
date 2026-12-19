@@ -55,20 +55,22 @@ class BackupRunner:
         with self._lock:
             return self._job is not None and self._job.state == "running"
 
-    def start(self) -> dict:
+    def start(self, allow_unverified: bool = False) -> dict:
         with self._lock:
             if self._job is not None and self._job.state == "running":
                 raise BackupBusyError("A backup is already running.")
             self._job = BackupJob()
-            self._thread = threading.Thread(target=self._run, daemon=True, name="rea-ui-backup")
+            self._thread = threading.Thread(
+                target=self._run, args=(allow_unverified,), daemon=True, name="rea-ui-backup"
+            )
             self._thread.start()
             return self._job.as_dict()
 
-    def _run(self) -> None:
+    def _run(self, allow_unverified: bool = False) -> None:
         from rea.backup import BackupError, run_backup
 
         try:
-            result = run_backup()
+            result = run_backup(allow_unverified=allow_unverified)
             with self._lock:
                 assert self._job is not None
                 self._job.state = "done"

@@ -100,7 +100,24 @@ def build_report_data(store: Store, scan_id: str) -> dict[str, Any]:
     data["summary"] = _summary(data)
     data["architecture"] = _architecture(data)
     data["data_flow"] = _data_flow(data)
+    data["vulnerabilities"] = _vulnerabilities(data)
     return mask_data(data)
+
+
+SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+
+
+def _vulnerabilities(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Vulnerability findings, worst first (severity, then confidence)."""
+    vulns = _by_kind(data, FindingKind.VULNERABILITY)
+    return sorted(
+        vulns,
+        key=lambda f: (
+            SEVERITY_ORDER.get(f["attributes"].get("severity", "info"), 5),
+            -f["confidence"]["score"],
+            f["title"],
+        ),
+    )
 
 
 # -- derived sections ---------------------------------------------------------
@@ -140,6 +157,14 @@ def _summary(data: dict[str, Any]) -> dict[str, Any]:
             **{k.value: len(_by_kind(data, k)) for k in FindingKind},
         },
         "labels": {k: labels.get(k, 0) for k in ("confirmed", "likely", "guess")},
+        "severities": {
+            sev: sum(
+                1
+                for f in _by_kind(data, FindingKind.VULNERABILITY)
+                if f["attributes"].get("severity") == sev
+            )
+            for sev in ("critical", "high", "medium", "low", "info")
+        },
         "headline_stack": [
             {
                 "title": f["title"],
@@ -270,6 +295,7 @@ def render_html(data: dict[str, Any]) -> str:
             tech_groups=sorted(tech_groups.items()),
             titles=finding_titles,
             architecture_svg=svg,  # built from escaped text only
+            vulnerabilities=data.get("vulnerabilities", []),
         )
     )
 

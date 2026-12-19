@@ -131,6 +131,37 @@ def test_backup_status_json(client: TestClient) -> None:
     assert client.get("/backup/status").json() == {"job": None}
 
 
+def test_confirm_private_checkbox_passes_allow_unverified(client: TestClient, monkeypatch) -> None:
+    seen = {}
+
+    def fake_run_backup(scan_ids=None, allow_unverified=False):
+        seen["allow_unverified"] = allow_unverified
+        return backup.BackupResult(pushed=True, scans=1, slug="alice/rea-scans", note="ok")
+
+    monkeypatch.setattr("rea.backup.run_backup", fake_run_backup)
+    client.post(
+        "/backup",
+        data={"csrf_token": TOKEN, "allow_unverified": "on"},
+        headers={"origin": BASE},
+        follow_redirects=False,
+    )
+    _wait_idle(client)
+    assert seen["allow_unverified"] is True
+
+
+def test_unchecked_box_keeps_the_safe_default(client: TestClient, monkeypatch) -> None:
+    seen = {}
+
+    def fake_run_backup(scan_ids=None, allow_unverified=False):
+        seen["allow_unverified"] = allow_unverified
+        return backup.BackupResult(pushed=False, note="No scans to back up.")
+
+    monkeypatch.setattr("rea.backup.run_backup", fake_run_backup)
+    client.post("/backup", data={"csrf_token": TOKEN}, headers={"origin": BASE})
+    _wait_idle(client)
+    assert seen["allow_unverified"] is False
+
+
 # -- the home page panel ------------------------------------------------------
 
 

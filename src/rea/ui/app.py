@@ -90,9 +90,11 @@ def create_app(cfg: UIConfig | None = None) -> FastAPI:
         )
 
     @app.post("/backup", dependencies=[Depends(require_token)])
-    def start_backup(request: Request) -> RedirectResponse:
+    async def start_backup(request: Request) -> RedirectResponse:
+        form = await read_form(request)
+        allow_unverified = form.get("allow_unverified") in ("on", "true", "1", "yes")
         try:
-            request.app.state.backup_runner.start()
+            request.app.state.backup_runner.start(allow_unverified=allow_unverified)
         except BackupBusyError as exc:
             return render(request, "home_error.html.j2", status=409, page="home", detail=str(exc))
         return RedirectResponse("/", status_code=303)

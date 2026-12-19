@@ -62,10 +62,14 @@ questions about your scans with citations.</p>
   <h2>Back up to GitHub</h2>
   {% if backup_ready %}
   <p class="muted small">Push your reports and an index to your private backup repo. Nothing is sent automatically.</p>
-  <form method="post" action="/backup" class="inline" data-busy="Backing up…">
+  <form method="post" action="/backup" class="backupform" data-busy="Backing up…">
     <input type="hidden" name="{{ token_field }}" value="{{ token }}">
     <button type="submit">Back up now</button>
+    <label class="radio"><input type="checkbox" name="allow_unverified" value="on">
+      I confirm this repo is private</label>
   </form>
+  <p class="muted small">Tick the box if you don't have the GitHub CLI (<span class="mono">gh</span>) installed:
+  rea can't auto-check the repo's visibility without it, so it refuses by default.</p>
   <div id="backup-status" data-poll="{{ '1' if backup_job and backup_job.state == 'running' else '0' }}"
        data-endpoint="/backup/status" data-label="Backing up">
     {% include "_backup_status.html.j2" %}

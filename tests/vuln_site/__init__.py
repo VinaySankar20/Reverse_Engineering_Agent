@@ -15,6 +15,7 @@ Run by hand:  python -m tests.vuln_site [vuln|secure] [port]
 
 from __future__ import annotations
 
+import re
 import threading
 from dataclasses import dataclass
 from html import escape
@@ -26,7 +27,11 @@ LINKS = (
     '<a href="/search?q=hello">search</a> '
     '<a href="/item?id=1">item</a> '
     '<a href="/blind?id=1">blind</a> '
-    '<a href="/file?name=readme.txt">file</a>'
+    '<a href="/file?name=readme.txt">file</a> '
+    '<a href="/ping?host=localhost">ping</a> '
+    '<a href="/greet?name=sam">greet</a> '
+    '<a href="/go?next=/home">go</a> '
+    '<a href="/setlang?lang=en">lang</a>'
 )
 
 VULN_FORM = f"""<form method="post" action="/comment">
@@ -116,6 +121,14 @@ class _Handler(BaseHTTPRequestHandler):
             self._blind()
         elif route == "/file":
             self._file()
+        elif route == "/ping":
+            self._ping()
+        elif route == "/greet":
+            self._greet()
+        elif route == "/go":
+            self._go()
+        elif route == "/setlang":
+            self._setlang()
         elif self._secure():
             self._send(404, _page("Not found", "<p>The page was not found.</p>"))
         else:
@@ -159,6 +172,59 @@ class _Handler(BaseHTTPRequestHandler):
             return
         safe = name.replace("../", "").replace("..\\", "").split("/")[-1]
         self._send(200, _page("File", f"<p>File: {escape(safe)}</p>"))
+
+    def _ping(self) -> None:
+        # Command injection: vuln mode "runs" the host; an injected `echo X` prints X.
+        host = self._query("host")
+        if self._secure():
+            self._send(200, _page("Ping", f"<p>Pinging {escape(host)}…</p>"))
+            return
+        # Simulate a shell: an injected `echo $((a*b))` is evaluated and printed.
+        # The host is escaped in the body, so this is a command-injection vector only.
+        m = re.search(r"echo\s+\$\(\(\s*(\d+)\s*\*\s*(\d+)\s*\)\)", host)
+        extra = f"\n{int(m.group(1)) * int(m.group(2))}" if m else ""
+        self._send(200, f"<pre>PING {escape(host)}{extra}</pre>".encode())
+
+    def _greet(self) -> None:
+        # SSTI: vuln mode evaluates a {{a*b}} / ${a*b} / #{a*b} expression in the name.
+        name = self._query("name")
+        if self._secure():
+            self._send(200, _page("Greet", f"<p>Hello, {escape(name)}</p>"))
+            return
+        rendered = re.sub(
+            r"(?:\{\{|\$\{|#\{)\s*(\d+)\s*\*\s*(\d+)\s*(?:\}\}|\})",
+            lambda m: str(int(m.group(1)) * int(m.group(2))),
+            name,
+        )
+        # Escape the rendered output, so this is a template-injection vector only, not XSS.
+        self._send(200, f"<p>Hello, {escape(rendered)}</p>".encode())
+
+    def _go(self) -> None:
+        # Open redirect: vuln mode redirects anywhere; secure mode only to local paths.
+        # CRLF is stripped here in both modes, so this endpoint is only an open-redirect vector.
+        nxt = self._query("next").replace("\r", "").replace("\n", "")
+        if self._secure() and not nxt.startswith("/"):
+            self._send(400, _page("Go", "<p>Only local redirects allowed.</p>"))
+            return
+        self._send(302, b"", extra={"Location": nxt})
+
+    def _setlang(self) -> None:
+        # CRLF/header injection: vuln mode reflects the value into a header, newlines and all.
+        lang = self._query("lang")
+        extra: dict[str, str] = {}
+        if self._secure():
+            extra["Content-Language"] = lang.replace("\r", "").replace("\n", "")
+        else:
+            # Simulate a naive app: split on CRLF and add any injected header lines.
+            parts = lang.split("\n")
+            extra["Content-Language"] = parts[0].strip("\r")
+            for line in parts[1:]:
+                line = line.strip("\r")
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    if k.strip():
+                        extra[k.strip()] = v.strip()
+        self._send(200, _page("Lang", f"<p>Language set to {escape(lang[:20])}</p>"), extra=extra)
 
     def do_HEAD(self) -> None:
         self.do_GET()

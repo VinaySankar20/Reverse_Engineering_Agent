@@ -16,8 +16,9 @@ from rea.security.checks import CONFIG_CHECKS, SecurityContext
 from rea.security.gate import require_local_target
 from rea.security.http import SecurityHttpClient
 from rea.security.injection import INJECTION_CHECKS
+from rea.security.injection_advanced import ADVANCED_CHECKS
 
-DEFAULT_CHECKS = [*CONFIG_CHECKS, *INJECTION_CHECKS]
+DEFAULT_CHECKS = [*CONFIG_CHECKS, *INJECTION_CHECKS, *ADVANCED_CHECKS]
 
 log = logging.getLogger("rea.security")
 

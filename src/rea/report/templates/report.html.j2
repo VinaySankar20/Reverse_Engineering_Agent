@@ -51,6 +51,14 @@
   .kind { font-size: 11px; font-weight: 700; text-transform: uppercase; background: #eef1f6; color: #3b4a63; padding: 1px 6px; border-radius: 4px; }
   .diagram { border: 1px solid #eee; border-radius: 8px; padding: 6px; background: #fcfcfc; overflow-x: auto; }
   ul.tight { margin: 4px 0; padding-left: 20px; }
+  .sev { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 1px 7px; border-radius: 999px; }
+  .sev-critical { background: #4a0d0d; color: #fff; }
+  .sev-high { background: #fbe6e6; color: #a52a2a; }
+  .sev-medium { background: #fdf1d8; color: #8a5a00; }
+  .sev-low { background: #eef1f6; color: #3b4a63; }
+  .sev-info { background: #e8f0ff; color: #2456c9; }
+  #vulnerabilities { border-color: #e4b9b9; }
+  .sevcounts { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
   details.finding, .evidence, section { scroll-margin-top: 50px; }
@@ -75,7 +83,7 @@
   <div class="sub">Scan <code>{{ d.scan.id }}</code> · started {{ s.started_at }} · {{ s.duration_seconds }} s · status <strong>{{ s.status }}</strong> · {{ d.generator }} · report schema {{ d.schema }}</div>
 </header>
 <nav class="toc">
-  <a href="#summary">Summary</a><a href="#stack">Tech stack</a><a href="#api">API calls &amp; data flow</a><a href="#architecture">Architecture</a><a href="#features">Visible features</a><a href="#evidence">Evidence</a><a href="#limitations">Limitations</a>
+  <a href="#summary">Summary</a>{% if vulnerabilities %}<a href="#vulnerabilities">Security</a>{% endif %}<a href="#stack">Tech stack</a><a href="#api">API calls &amp; data flow</a><a href="#architecture">Architecture</a><a href="#features">Visible features</a><a href="#evidence">Evidence</a><a href="#limitations">Limitations</a>
 </nav>
 <main>
 
@@ -111,6 +119,25 @@
     </div>
   </div>
 </section>
+
+{% if vulnerabilities %}
+<section id="vulnerabilities">
+  <h2>Security findings ({{ vulnerabilities|length }})</h2>
+  <div class="note">From the active security checks (<code>rea secscan</code>), which run only against local targets. Severity is the impact; the confidence badge is how sure rea is the weakness is real.</div>
+  <div class="sevcounts">
+    {% for sev in ["critical", "high", "medium", "low", "info"] %}
+      {% if s.severities[sev] %}<span class="sev sev-{{ sev }}">{{ s.severities[sev] }} {{ sev }}</span>{% endif %}
+    {% endfor %}
+  </div>
+  {% for f in vulnerabilities %}
+    {% call finding(f) %}
+      <div><strong>Severity:</strong> <span class="sev sev-{{ f.attributes.severity }}">{{ f.attributes.severity }}</span></div>
+      <div><strong>Fix:</strong> {{ f.attributes.remediation }}</div>
+      {% if f.attributes.parameter %}<div class="muted">Parameter <code>{{ f.attributes.parameter }}</code> via {{ f.attributes.method }}</div>{% endif %}
+    {% endcall %}
+  {% endfor %}
+</section>
+{% endif %}
 
 <section id="stack">
   <h2>Tech stack</h2>

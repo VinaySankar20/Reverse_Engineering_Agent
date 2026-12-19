@@ -33,6 +33,37 @@
   </section>
 </div>
 
+{% if vulnerabilities %}
+<section class="panel vulns" id="vulnerabilities">
+  <h2>Security findings <span class="muted">({{ vulnerabilities | length }})</span></h2>
+  <p class="sevcounts">
+    {% for sev in ["critical", "high", "medium", "low", "info"] %}
+      {% if s.severities[sev] %}<span class="sev sev-{{ sev }}">{{ s.severities[sev] }} {{ sev }}</span>{% endif %}
+    {% endfor %}
+  </p>
+  <ul class="findings">
+  {% for f in vulnerabilities %}
+    <li id="f-{{ f.id }}">
+      <div class="finding-head">
+        <span class="sev sev-{{ f.attributes.severity }}">{{ f.attributes.severity }}</span>
+        <strong>{{ f.title }}</strong>
+        <span class="badge conf-{{ f.confidence.label }}" title="rule {{ f.confidence.rule_id }}">{{ f.confidence.label }}</span>
+        {% if f.attributes.parameter %}<span class="muted small">{{ f.attributes.parameter }} · {{ f.attributes.method }}</span>{% endif %}
+      </div>
+      <div class="reason">{{ f.confidence.reason }}</div>
+      {% if f.attributes.remediation %}<div class="fix"><strong>Fix:</strong> {{ f.attributes.remediation }}</div>{% endif %}
+      <div class="evidence-links small">Evidence:
+        {% for ev_id in f.evidence_ids[:4] %}
+          {% set e = evidence.get(ev_id) %}
+          <a href="/scans/{{ scan_id }}/evidence/{{ ev_id }}">{{ (e.summary if e else ev_id) | truncate(70) }}</a>{% if not loop.last %} · {% endif %}
+        {% endfor %}
+      </div>
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% if s.headline_stack %}
 <section class="panel">
   <h2>Headline stack</h2>

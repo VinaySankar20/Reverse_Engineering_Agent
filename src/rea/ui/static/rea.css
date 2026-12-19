@@ -281,6 +281,14 @@ h1.target { font-size: 1.5rem; overflow-wrap: anywhere; }
 .conf-confirmed { background: var(--good-bg); color: var(--good); }
 .conf-likely { background: var(--warn-bg); color: var(--warn); }
 .conf-guess { background: var(--skip-bg); color: var(--muted); border: 1px dashed var(--muted); font-style: italic; }
+.sev { padding: 0.05rem 0.6rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+.sev-critical { background: #4a0d0d; color: #fff; }
+.sev-high { background: var(--bad-bg); color: var(--bad); }
+.sev-medium { background: var(--warn-bg); color: var(--warn); }
+.sev-low { background: var(--skip-bg); color: var(--muted); }
+.sev-info { background: rgba(91, 91, 246, 0.16); color: var(--accent); }
+.sevcounts { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.3rem 0 0.8rem; }
+.panel.vulns { border-color: color-mix(in srgb, var(--bad) 35%, var(--glass-line)); }
 .chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0; }
 .chip { padding: 0.2rem 0.75rem; border-radius: 999px; font-size: 0.88rem; font-weight: 500; }
 ul.findings, ul.plain, ul.recent, ul.limitations { list-style: none; margin: 0; padding: 0; }

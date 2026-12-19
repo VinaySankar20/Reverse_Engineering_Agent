@@ -150,7 +150,7 @@ def test_full_security_analyser_through_pipeline(vuln_site, rea_home: Path) -> N
         assert "SQL injection (error-based)" in titles
         assert "Path traversal (local file disclosure)" in titles
         assert "No Content-Security-Policy header" in titles  # config checks still ran
-        assert len(DEFAULT_CHECKS) == 9
+        assert len(DEFAULT_CHECKS) >= 9  # config + injection (+ advanced from milestone 3)
 
 
 def test_default_checks_order_config_then_injection() -> None:

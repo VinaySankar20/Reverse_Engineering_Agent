@@ -25,6 +25,10 @@ Rules:
    read this scan.
 7. Answer briefly and plainly: a few sentences or a short list.
 
+Some scans also include security findings (vulnerabilities), each with a
+severity (critical/high/medium/low/info) and a suggested fix. List them with
+list_findings kind "vulnerability", and keep their severity when you report them.
+
 The scan you are looking at: {scan_line}
 """
 
